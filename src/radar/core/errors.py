@@ -41,3 +41,19 @@ class RetryLaterJobError(JobError):
 
 class JobCancelled(JobError):
     """The job was cancelled by the user or stopped for a service shutdown."""
+
+
+class VaultError(RadarError):
+    """Base class for vault writing errors."""
+
+
+class ConflictError(VaultError):
+    """Path already exists or is owned by another writer (write-once / ownership)."""
+
+
+class VaultPathError(VaultError):
+    """Invalid relative path, traversal attempt or symlink outside the vault."""
+
+
+class TemplateError(VaultError):
+    """Template lookup, syntax or rendering failure."""

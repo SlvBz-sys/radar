@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from radar.core.clock import Clock
 from radar.core.config import Settings
-from radar.core.contracts import HttpClient
+from radar.core.contracts import HttpClient, Vault
 from radar.core.db import Database
 from radar.core.errors import JobCancelled
 from radar.core.repositories.jobs import JobsRepo
@@ -21,6 +21,7 @@ class RuntimeJobContext:
     clock: Clock
     db: Database
     http: HttpClient
+    vault: Vault
     log: logging.Logger
     _cancel_event: asyncio.Event = field(init=False)
     _cancel_reason: str = field(default="cancelled", init=False)

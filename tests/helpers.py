@@ -3,9 +3,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from radar.core.contracts import HttpResponse
+from radar.core.contracts import Artifact, HttpResponse
 
 
 class StubHttpClient:
@@ -24,6 +25,53 @@ class StubHttpClient:
 
     async def aclose(self) -> None:
         return None
+
+
+class RecordingVault:
+    """Vault stub: records calls and fails if a test unexpectedly writes files."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, str, str, dict[str, Any]]] = []
+
+    def create_note(
+        self,
+        *,
+        owner: str,
+        path: str,
+        template: str,
+        context: Mapping[str, Any],
+        frontmatter: Mapping[str, Any],
+    ) -> Artifact:
+        self.calls.append(("create_note", owner, path, template, dict(context)))
+        del frontmatter
+        return Artifact(
+            path=path,
+            owner=owner,
+            kind="note",
+            template=template,
+            content_hash="0" * 64,
+            size_bytes=0,
+        )
+
+    def write_machine_file(
+        self,
+        *,
+        owner: str,
+        path: str,
+        template: str,
+        context: Mapping[str, Any],
+        frontmatter: Mapping[str, Any] | None = None,
+    ) -> Artifact:
+        self.calls.append(("write_machine_file", owner, path, template, dict(context)))
+        del frontmatter
+        return Artifact(
+            path=path,
+            owner=owner,
+            kind="machine",
+            template=template,
+            content_hash="0" * 64,
+            size_bytes=0,
+        )
 
 
 class FakeClock:

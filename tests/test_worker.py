@@ -23,7 +23,7 @@ from radar.core.jobs.registry import HandlerRegistry
 from radar.core.jobs.worker import WorkerPool
 from radar.core.logging import configure_logging
 from radar.core.repositories.jobs import JobRow, JobsRepo
-from tests.helpers import FakeClock, StubHttpClient, wait_until
+from tests.helpers import FakeClock, RecordingVault, StubHttpClient, wait_until
 
 T0 = datetime(2026, 12, 20, 7, 0, 0, tzinfo=UTC)
 
@@ -47,6 +47,7 @@ def _pool(
     *,
     poll_interval_seconds: float = 0.005,
     shutdown_grace_seconds: float = 0.5,
+    vault: RecordingVault | None = None,
 ) -> WorkerPool:
     return WorkerPool(
         config=settings,
@@ -54,6 +55,7 @@ def _pool(
         clock=clock,
         registry=registry,
         http=StubHttpClient(),
+        vault=vault if vault is not None else RecordingVault(),
         poll_interval_seconds=poll_interval_seconds,
         shutdown_grace_seconds=shutdown_grace_seconds,
     )
@@ -623,6 +625,36 @@ async def test_worker_binds_job_id_in_handler_logs(settings: Settings, database:
     assert len(handler_events) == 1
     assert handler_events[0]["job_id"] == job_id
     assert handler_events[0]["component"] == "jobs.handler"
+
+
+async def test_worker_passes_vault_to_handler(settings: Settings, database: Database) -> None:
+    clock = FakeClock(T0)
+    recording = RecordingVault()
+
+    async def uses_vault(ctx: JobContext, payload: EmptyPayload) -> None:
+        del payload
+        ctx.vault.create_note(
+            owner="test",
+            path="note.md",
+            template="test:t.j2",
+            context={"a": 1},
+            frontmatter={"type": "test"},
+        )
+
+    spec = HandlerSpec(type="test.vault", payload_model=EmptyPayload, run=uses_vault)
+    repo = JobsRepo(database)
+    now = clock.now()
+    job_id = repo.enqueue(type="test.vault", run_after=now, max_attempts=3, now=now)
+    assert job_id is not None
+
+    pool = _pool(settings, database, clock, _registry(spec), vault=recording)
+    task = asyncio.create_task(pool.run())
+    try:
+        await wait_until(lambda: _job(repo, job_id).status == "done", timeout=2.0)
+    finally:
+        await _stop(pool, task)
+
+    assert recording.calls == [("create_note", "test", "note.md", "test:t.j2", {"a": 1})]
 
 
 def test_unknown_concurrency_group_fails_fast(settings: Settings, database: Database) -> None:

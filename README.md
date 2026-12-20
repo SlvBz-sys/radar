@@ -10,9 +10,10 @@
 ## Статус
 
 Реализованы **M1** (каркас: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`),
-**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`) и
+**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`),
 **M3** (HTTP-клиент, адаптеры RSS и GitHub Releases, `sources sync/list/test/enable`,
-`core.fetch_source`). Дальше: M4 (formatter и vault), M5 (бэкапы, Docker, статус-заметка).
+`core.fetch_source`) и **M4** (formatter: Jinja2-шаблоны, write-once заметки, машинные файлы,
+атомарная запись, реестр `artifacts`). Дальше: M5 (бэкапы, Docker, статус-заметка).
 
 ## Быстрый старт
 
@@ -54,6 +55,7 @@ radar doctor
 | `radar sources list [--json]` | Источники, статусы и runtime-состояние |
 | `radar sources test <id>` | Сухой прогон источника (ничего не пишет в БД) |
 | `radar sources enable <id>` | Сбросить ошибки/dead и включить опрос |
+| `radar formatter test` | Создать тестовую write-once заметку и обновить машинный файл в vault |
 | `radar doctor [--json]` | Диагностика: БД, WAL, схема, задачи, heartbeat, vault, диск |
 | `radar health` | Быстрая проверка для healthcheck (БД, схема, свежий heartbeat, vault) |
 
@@ -94,7 +96,8 @@ src/radar/core/         код core: contracts, collect, repositories, jobs, sch
   collect/              sources.yaml schema, HTTP-клиент, RSS/GitHub адаптеры, sync, fetch_source
   jobs/                 registry, context, asyncio WorkerPool
   scheduler/            cron/interval math, SchedulerLoop, seeding
-  repositories/         jobs, schedules, kv, sources, raw_items
+  vault/                paths/slug, Jinja2 templates, VaultFormatter, встроенные шаблоны
+  repositories/         jobs, schedules, kv, sources, raw_items, artifacts
 tests/                  офлайн-тесты (pytest, pytest-asyncio)
 ```
 

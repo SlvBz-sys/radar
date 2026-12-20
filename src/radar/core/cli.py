@@ -17,7 +17,14 @@ from radar.core.collect.sync import enable_source, sync_sources
 from radar.core.config import LOG_LEVELS, Settings
 from radar.core.db import Database
 from radar.core.doctor import format_checks, has_failures, run_doctor, run_health
-from radar.core.errors import ConfigError, DatabaseError, JobError, MigrationError
+from radar.core.errors import (
+    ConfigError,
+    ConflictError,
+    DatabaseError,
+    JobError,
+    MigrationError,
+    VaultError,
+)
 from radar.core.logging import configure_logging
 from radar.core.migrations import applied_versions, apply_pending, discover_migrations
 from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo
@@ -26,6 +33,7 @@ from radar.core.repositories.sources import SourceRow, SourcesRepo
 from radar.core.runtime import build_registry, ensure_schema_ready
 from radar.core.runtime import serve as run_serve
 from radar.core.timeutil import format_utc, now_utc
+from radar.core.vault.formatter import VaultFormatter
 
 
 @dataclass(slots=True)
@@ -162,11 +170,16 @@ def register_core_commands(app: typer.Typer) -> None:
     sources_app = typer.Typer(
         help="Source registry: sync, list, test, enable.", no_args_is_help=True
     )
+    formatter_app = typer.Typer(
+        help="Vault formatter diagnostics (write-once note + machine file).",
+        no_args_is_help=True,
+    )
     app.add_typer(config_app, name="config")
     app.add_typer(db_app, name="db")
     app.add_typer(jobs_app, name="jobs")
     app.add_typer(schedule_app, name="schedule")
     app.add_typer(sources_app, name="sources")
+    app.add_typer(formatter_app, name="formatter")
 
     # ---------- config ----------
 
@@ -580,3 +593,51 @@ def register_core_commands(app: typer.Typer) -> None:
         typer.echo(f"Source {source_id}: fetched {result.entries_count} entries.")
         for title, url in result.sample:
             typer.echo(f"- {title or '(no title)'} — {url or '(no url)'}")
+
+    # ---------- formatter ----------
+
+    @formatter_app.command("test")
+    def formatter_test(ctx: typer.Context) -> None:
+        """Write a test note (write-once) and update a machine file in the vault."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        vault = VaultFormatter(settings, db)
+        now = now_utc()
+        note_path = "formatter-test.md"
+        machine_path = "_machine/formatter-test.md"
+
+        try:
+            try:
+                note = vault.create_note(
+                    owner="core",
+                    path=note_path,
+                    template="core:formatter_test.md.j2",
+                    context={"title": "Radar formatter test", "now": now},
+                    frontmatter={
+                        "type": "formatter-test",
+                        "generator": "radar",
+                        "owner": "core",
+                        "generated_at": format_utc(now),
+                    },
+                )
+                typer.echo(f"Created note: {note.path} ({note.content_hash[:12]})")
+            except ConflictError:
+                typer.echo(f"Test note already exists (write-once): {note_path}")
+
+            machine = vault.write_machine_file(
+                owner="core",
+                path=machine_path,
+                template="core:formatter_machine.md.j2",
+                context={"now": now},
+                frontmatter={
+                    "type": "formatter-test",
+                    "generator": "radar",
+                    "owner": "core",
+                    "generated_at": format_utc(now),
+                },
+            )
+        except (VaultError, DatabaseError, OSError) as exc:
+            typer.echo(f"Formatter test failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+        typer.echo(f"Updated machine file: {machine.path} ({machine.content_hash[:12]})")

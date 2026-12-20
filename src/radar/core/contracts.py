@@ -1,7 +1,6 @@
-"""Public contracts for modules and handlers (M2: jobs, schedules, context, errors).
+"""Public contracts for modules and handlers (jobs, schedules, collection, vault, errors).
 
-Vault, source adapters and Module will be added in later milestones. Modules import from
-``radar.core.contracts`` and ``radar.core.testing`` only.
+Modules import from ``radar.core.contracts`` and ``radar.core.testing`` only.
 """
 
 from __future__ import annotations
@@ -22,15 +21,20 @@ from radar.core.clock import Clock
 from radar.core.config import Settings
 from radar.core.db import Database
 from radar.core.errors import (
+    ConflictError,
     JobCancelled,
     PermanentJobError,
     RetryableJobError,
     RetryLaterJobError,
+    TemplateError,
+    VaultPathError,
 )
 
 __all__ = [
     "CORE_API_VERSION",
+    "Artifact",
     "Clock",
+    "ConflictError",
     "FetchResult",
     "FetchState",
     "HandlerSpec",
@@ -45,6 +49,9 @@ __all__ = [
     "ScheduleSpec",
     "SourceAdapter",
     "SourceRef",
+    "TemplateError",
+    "Vault",
+    "VaultPathError",
 ]
 
 CORE_API_VERSION = 1
@@ -64,11 +71,44 @@ class JobContext(Protocol):
     clock: Clock
     db: Database
     http: HttpClient
+    vault: Vault
     log: logging.Logger
 
     def set_progress(self, percent: int | None = None, message: str | None = None) -> None: ...
 
     def check_cancelled(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Artifact:
+    path: str
+    owner: str
+    kind: Literal["note", "machine"]
+    template: str
+    content_hash: str
+    size_bytes: int
+
+
+class Vault(Protocol):
+    def create_note(
+        self,
+        *,
+        owner: str,
+        path: str,
+        template: str,
+        context: Mapping[str, Any],
+        frontmatter: Mapping[str, Any],
+    ) -> Artifact: ...
+
+    def write_machine_file(
+        self,
+        *,
+        owner: str,
+        path: str,
+        template: str,
+        context: Mapping[str, Any],
+        frontmatter: Mapping[str, Any] | None = None,
+    ) -> Artifact: ...
 
 
 class HttpResponse(Protocol):

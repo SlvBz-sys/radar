@@ -17,6 +17,7 @@ from radar.core.errors import ConfigError
 from radar.core.jobs.registry import HandlerRegistry
 from radar.core.jobs.worker import WorkerPool
 from radar.core.scheduler.loop import SchedulerLoop
+from radar.core.vault.formatter import VaultFormatter
 
 
 def build_registry() -> HandlerRegistry:
@@ -56,6 +57,7 @@ async def serve_async(
     registry = build_registry()
     stop = stop_event if stop_event is not None else asyncio.Event()
     http = AsyncHttpClient(settings)
+    vault = VaultFormatter(settings, db)
 
     scheduler = SchedulerLoop(
         db=db,
@@ -69,6 +71,7 @@ async def serve_async(
         clock=clock,
         registry=registry,
         http=http,
+        vault=vault,
     )
 
     scheduler_task = asyncio.create_task(scheduler.run(stop), name="radar-scheduler")
