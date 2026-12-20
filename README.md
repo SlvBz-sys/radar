@@ -9,9 +9,10 @@
 
 ## Статус
 
-Реализованы **M1** (каркас: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`) и
-**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`).
-Дальше: M3 (RSS + GitHub Releases), M4 (formatter), M5 (бэкапы, Docker, статус-заметка).
+Реализованы **M1** (каркас: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`),
+**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`) и
+**M3** (HTTP-клиент, адаптеры RSS и GitHub Releases, `sources sync/list/test/enable`,
+`core.fetch_source`). Дальше: M4 (formatter и vault), M5 (бэкапы, Docker, статус-заметка).
 
 ## Быстрый старт
 
@@ -49,6 +50,10 @@ radar doctor
 | `radar schedule list [--json]` | Список расписаний |
 | `radar schedule run-now <id>` | Внеочередная постановка задачи расписания |
 | `radar schedule enable\|disable <id>` | Включить/выключить расписание |
+| `radar sources sync` | Провалидировать `sources.yaml` и применить транзакцией |
+| `radar sources list [--json]` | Источники, статусы и runtime-состояние |
+| `radar sources test <id>` | Сухой прогон источника (ничего не пишет в БД) |
+| `radar sources enable <id>` | Сбросить ошибки/dead и включить опрос |
 | `radar doctor [--json]` | Диагностика: БД, WAL, схема, задачи, heartbeat, vault, диск |
 | `radar health` | Быстрая проверка для healthcheck (БД, схема, свежий heartbeat, vault) |
 
@@ -68,6 +73,7 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 - `RADAR_DATA_DIR` — каталог runtime-данных (по умолчанию `/data`; локально `.data`);
 - `RADAR_VAULT_ROOT` — папка `Radar/` внутри Obsidian vault (по умолчанию `/vault`);
 - `RADAR_MIGRATIONS_DIR` — каталог SQL-миграций (по умолчанию `migrations`);
+- `RADAR_SOURCES_FILE` — путь к реестру источников (по умолчанию `config/sources.yaml`);
 - `RADAR_TIMEZONE` — таймзона cron и рендера (по умолчанию `Europe/Moscow`);
 - `RADAR_LOG_LEVEL` — `DEBUG/INFO/WARNING/ERROR`;
 - лимиты HTTP, тик планировщика, ретенция задач, бэкапы, `RADAR_CONCURRENCY__*` — см. `Core.md`.
@@ -81,13 +87,14 @@ config/                 примеры sources.yaml и modules.yaml
 migrations/core/        0001_core_init.sql — схема БД
 scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
-src/radar/core/         код core: contracts, repositories, jobs, scheduler, runtime
+src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки
   config.py  db.py  migrations.py  logging.py  clock.py  timeutil.py
+  collect/              sources.yaml schema, HTTP-клиент, RSS/GitHub адаптеры, sync, fetch_source
   jobs/                 registry, context, asyncio WorkerPool
   scheduler/            cron/interval math, SchedulerLoop, seeding
-  repositories/         jobs, schedules, kv
+  repositories/         jobs, schedules, kv, sources, raw_items
 tests/                  офлайн-тесты (pytest, pytest-asyncio)
 ```
 

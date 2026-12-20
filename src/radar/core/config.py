@@ -58,6 +58,8 @@ class Settings(BaseSettings):
         frozen=True,
     )
 
+    sources_file: Path = Path("config/sources.yaml")
+
     data_dir: Path = Path("/data")
     db_path: Path | None = None
     vault_root: Path = Path("/vault")

@@ -7,6 +7,9 @@ import signal
 
 from radar.core.builtin import build_builtin_handlers
 from radar.core.clock import SystemClock
+from radar.core.collect.fetch import build_fetch_source_handler
+from radar.core.collect.http import AsyncHttpClient
+from radar.core.collect.registry import build_default_adapters
 from radar.core.config import Settings
 from radar.core.db import Database
 from radar.core.doctor import check_database, check_schema
@@ -21,6 +24,7 @@ def build_registry() -> HandlerRegistry:
     registry = HandlerRegistry()
     for spec in build_builtin_handlers():
         registry.register(spec)
+    registry.register(build_fetch_source_handler(build_default_adapters()))
     return registry
 
 
@@ -51,6 +55,7 @@ async def serve_async(
     clock = SystemClock(settings.timezone)
     registry = build_registry()
     stop = stop_event if stop_event is not None else asyncio.Event()
+    http = AsyncHttpClient(settings)
 
     scheduler = SchedulerLoop(
         db=db,
@@ -58,7 +63,13 @@ async def serve_async(
         registry=registry,
         tick_seconds=settings.scheduler_tick_seconds,
     )
-    worker = WorkerPool(config=settings, db=db, clock=clock, registry=registry)
+    worker = WorkerPool(
+        config=settings,
+        db=db,
+        clock=clock,
+        registry=registry,
+        http=http,
+    )
 
     scheduler_task = asyncio.create_task(scheduler.run(stop), name="radar-scheduler")
     worker_task = asyncio.create_task(worker.run(stop), name="radar-worker")
@@ -98,6 +109,7 @@ async def serve_async(
             if not task.done():
                 task.cancel()
         await asyncio.gather(stop_task, scheduler_task, worker_task, return_exceptions=True)
+        await http.aclose()
 
 
 def serve(settings: Settings) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,14 +11,18 @@ from typing import Annotated, Any, cast
 import typer
 from pydantic import ValidationError
 
+from radar.core.collect.dryrun import SourceTestResult, dry_run_source
+from radar.core.collect.http import AsyncHttpClient
+from radar.core.collect.sync import enable_source, sync_sources
 from radar.core.config import LOG_LEVELS, Settings
 from radar.core.db import Database
 from radar.core.doctor import format_checks, has_failures, run_doctor, run_health
-from radar.core.errors import ConfigError, DatabaseError, MigrationError
+from radar.core.errors import ConfigError, DatabaseError, JobError, MigrationError
 from radar.core.logging import configure_logging
 from radar.core.migrations import applied_versions, apply_pending, discover_migrations
 from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo
 from radar.core.repositories.schedules import ScheduleRow, SchedulesRepo
+from radar.core.repositories.sources import SourceRow, SourcesRepo
 from radar.core.runtime import build_registry, ensure_schema_ready
 from radar.core.runtime import serve as run_serve
 from radar.core.timeutil import format_utc, now_utc
@@ -124,6 +129,15 @@ def _schedule_line(schedule: ScheduleRow) -> str:
     )
 
 
+def _source_line(source: SourceRow) -> str:
+    last_success = format_utc(source.last_success_at) if source.last_success_at is not None else "-"
+    state = "enabled" if source.enabled else "disabled"
+    return (
+        f"{source.id}\t{source.status}\t{state}\t{source.adapter}\t"
+        f"{source.endpoint}\tlast_success={last_success}"
+    )
+
+
 def register_core_commands(app: typer.Typer) -> None:
     """Attach core commands and command groups to the root Typer app."""
 
@@ -145,10 +159,14 @@ def register_core_commands(app: typer.Typer) -> None:
     db_app = typer.Typer(help="Database migrations and schema status.", no_args_is_help=True)
     jobs_app = typer.Typer(help="Job queue inspection and control.", no_args_is_help=True)
     schedule_app = typer.Typer(help="Schedules inspection and control.", no_args_is_help=True)
+    sources_app = typer.Typer(
+        help="Source registry: sync, list, test, enable.", no_args_is_help=True
+    )
     app.add_typer(config_app, name="config")
     app.add_typer(db_app, name="db")
     app.add_typer(jobs_app, name="jobs")
     app.add_typer(schedule_app, name="schedule")
+    app.add_typer(sources_app, name="sources")
 
     # ---------- config ----------
 
@@ -478,3 +496,87 @@ def register_core_commands(app: typer.Typer) -> None:
     ) -> None:
         """Disable a schedule."""
         _set_schedule_enabled(ctx, schedule_id, False)
+
+    # ---------- sources ----------
+
+    @sources_app.command("sync")
+    def sources_sync(ctx: typer.Context) -> None:
+        """Validate sources.yaml and apply it atomically (the only way to change sources)."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        try:
+            report = sync_sources(settings, db, now=now_utc())
+        except (ConfigError, OSError, DatabaseError) as exc:
+            typer.echo(f"Sources sync failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(
+            "Sources sync: "
+            f"created={report.created} updated={report.updated} "
+            f"disabled={report.disabled} unchanged={report.unchanged}"
+        )
+
+    @sources_app.command("list")
+    def sources_list(
+        ctx: typer.Context,
+        json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+    ) -> None:
+        """List configured sources and their runtime status."""
+        settings = _load_settings(ctx)
+        sources = SourcesRepo(_ready_db(settings)).list()
+        if json_output:
+            typer.echo(
+                json.dumps([source.as_dict() for source in sources], ensure_ascii=False, indent=2)
+            )
+            return
+        if not sources:
+            typer.echo("No sources.")
+            return
+        for source in sources:
+            typer.echo(_source_line(source))
+
+    @sources_app.command("enable")
+    def sources_enable(
+        ctx: typer.Context,
+        source_id: Annotated[str, typer.Argument(help="Source id.")],
+    ) -> None:
+        """Reset source failures/dead state and re-enable its poll schedule."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        try:
+            row = enable_source(db, source_id, now=now_utc())
+        except (ConfigError, DatabaseError) as exc:
+            typer.echo(f"Cannot enable source: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        if row is None:
+            typer.echo(f"Source not found: {source_id}", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Source {source_id} enabled (status=ok).")
+
+    @sources_app.command("test")
+    def sources_test(
+        ctx: typer.Context,
+        source_id: Annotated[str, typer.Argument(help="Source id.")],
+    ) -> None:
+        """Dry-run fetch and parse a source; does not write raw_items or change state."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+
+        async def _run() -> SourceTestResult:
+            http = AsyncHttpClient(settings)
+            try:
+                return await dry_run_source(db=db, source_id=source_id, http=http)
+            finally:
+                await http.aclose()
+
+        try:
+            result = asyncio.run(_run())
+        except (ConfigError, JobError, DatabaseError, OSError) as exc:
+            typer.echo(f"Source test failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+
+        if result.not_modified:
+            typer.echo(f"Source {source_id}: not modified (HTTP 304).")
+            return
+        typer.echo(f"Source {source_id}: fetched {result.entries_count} entries.")
+        for title, url in result.sample:
+            typer.echo(f"- {title or '(no title)'} — {url or '(no url)'}")

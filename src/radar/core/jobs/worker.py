@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from radar.core.clock import Clock
 from radar.core.config import Settings
-from radar.core.contracts import HandlerSpec, JobContext
+from radar.core.contracts import HandlerSpec, HttpClient, JobContext
 from radar.core.db import Database
 from radar.core.errors import (
     ConfigError,
@@ -43,6 +43,7 @@ class WorkerPool:
         db: Database,
         clock: Clock,
         registry: HandlerRegistry,
+        http: HttpClient,
         poll_interval_seconds: float = 0.2,
         shutdown_grace_seconds: float = 30.0,
     ) -> None:
@@ -50,6 +51,7 @@ class WorkerPool:
         self._db = db
         self._clock = clock
         self._registry = registry
+        self._http = http
         self._poll_interval_seconds = poll_interval_seconds
         self._shutdown_grace_seconds = shutdown_grace_seconds
         self._worker_id = config.worker_id
@@ -154,6 +156,7 @@ class WorkerPool:
                     config=self._config,
                     clock=self._clock,
                     db=self._db,
+                    http=self._http,
                     log=get_logger("jobs.handler"),
                 )
                 task = asyncio.create_task(

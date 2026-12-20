@@ -1,9 +1,29 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+from radar.core.contracts import HttpResponse
+
+
+class StubHttpClient:
+    """HttpClient stub for M2 worker tests: any network attempt is a test bug."""
+
+    async def get(
+        self,
+        url: str,
+        *,
+        etag: str | None = None,
+        last_modified: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> HttpResponse:
+        del etag, last_modified, headers
+        raise AssertionError(f"Unexpected HTTP request in unit test: {url}")
+
+    async def aclose(self) -> None:
+        return None
 
 
 class FakeClock:

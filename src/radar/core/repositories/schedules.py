@@ -228,3 +228,11 @@ class SchedulesRepo:
                 (1 if enabled else 0, format_utc(now), schedule_id),
             )
             return cursor.rowcount == 1
+
+    def reschedule(self, schedule_id: str, next_run_at: datetime, *, now: datetime) -> bool:
+        with self._db.write() as conn:
+            cursor = conn.execute(
+                "UPDATE schedules SET next_run_at = ?, updated_at = ? WHERE id = ?",
+                (format_utc(next_run_at), format_utc(now), schedule_id),
+            )
+            return cursor.rowcount == 1

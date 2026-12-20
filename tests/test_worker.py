@@ -23,7 +23,7 @@ from radar.core.jobs.registry import HandlerRegistry
 from radar.core.jobs.worker import WorkerPool
 from radar.core.logging import configure_logging
 from radar.core.repositories.jobs import JobRow, JobsRepo
-from tests.helpers import FakeClock, wait_until
+from tests.helpers import FakeClock, StubHttpClient, wait_until
 
 T0 = datetime(2026, 12, 20, 7, 0, 0, tzinfo=UTC)
 
@@ -53,6 +53,7 @@ def _pool(
         db=database,
         clock=clock,
         registry=registry,
+        http=StubHttpClient(),
         poll_interval_seconds=poll_interval_seconds,
         shutdown_grace_seconds=shutdown_grace_seconds,
     )
