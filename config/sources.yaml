@@ -1,0 +1,4 @@
+# Radar source registry (Core v1 adapters: rss, github_releases).
+# Apply changes on a running server manually: radar sources sync
+version: 1
+sources: []
