@@ -1,0 +1,122 @@
+"""Runtime wiring for ``radar serve``: schema check, scheduler and worker pool."""
+
+from __future__ import annotations
+
+import asyncio
+import signal
+
+from radar.core.builtin import build_builtin_handlers
+from radar.core.clock import SystemClock
+from radar.core.config import Settings
+from radar.core.db import Database
+from radar.core.doctor import check_database, check_schema
+from radar.core.errors import ConfigError
+from radar.core.jobs.registry import HandlerRegistry
+from radar.core.jobs.worker import WorkerPool
+from radar.core.scheduler.loop import SchedulerLoop
+
+
+def build_registry() -> HandlerRegistry:
+    """Create the registry with built-in core handlers (modules will add theirs later)."""
+    registry = HandlerRegistry()
+    for spec in build_builtin_handlers():
+        registry.register(spec)
+    return registry
+
+
+def ensure_schema_ready(settings: Settings, db: Database) -> None:
+    """Raise ConfigError unless the database exists and the core schema is current."""
+    db_check = check_database(db)
+    if db_check.status == "error":
+        raise ConfigError(db_check.detail)
+    schema_check = check_schema(db, settings.migrations_dir / "core")
+    if schema_check.status == "error":
+        raise ConfigError(schema_check.detail)
+
+
+async def serve_async(
+    settings: Settings,
+    *,
+    stop_event: asyncio.Event | None = None,
+) -> None:
+    """Run scheduler and worker concurrently until stop_event is set.
+
+    If either service fails, the other is asked to stop gracefully and the first error is
+    re-raised after cleanup.
+    """
+    settings.ensure_data_dirs()
+    db = Database(settings.resolved_db_path)
+    ensure_schema_ready(settings, db)
+
+    clock = SystemClock(settings.timezone)
+    registry = build_registry()
+    stop = stop_event if stop_event is not None else asyncio.Event()
+
+    scheduler = SchedulerLoop(
+        db=db,
+        clock=clock,
+        registry=registry,
+        tick_seconds=settings.scheduler_tick_seconds,
+    )
+    worker = WorkerPool(config=settings, db=db, clock=clock, registry=registry)
+
+    scheduler_task = asyncio.create_task(scheduler.run(stop), name="radar-scheduler")
+    worker_task = asyncio.create_task(worker.run(stop), name="radar-worker")
+    stop_task = asyncio.create_task(stop.wait(), name="radar-stop")
+    first_error: BaseException | None = None
+
+    try:
+        done, _pending = await asyncio.wait(
+            {scheduler_task, worker_task, stop_task},
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for task in done:
+            if task is stop_task or task.cancelled():
+                continue
+            exc = task.exception()
+            if exc is not None and first_error is None:
+                first_error = exc
+
+        stop.set()
+        results = await asyncio.gather(
+            scheduler_task,
+            worker_task,
+            return_exceptions=True,
+        )
+        for result in results:
+            if (
+                isinstance(result, BaseException)
+                and not isinstance(result, asyncio.CancelledError)
+                and first_error is None
+            ):
+                first_error = result
+        if first_error is not None:
+            raise first_error
+    finally:
+        stop.set()
+        for task in (stop_task, scheduler_task, worker_task):
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(stop_task, scheduler_task, worker_task, return_exceptions=True)
+
+
+def serve(settings: Settings) -> None:
+    """Blocking entry point for ``radar serve`` with SIGINT/SIGTERM handling."""
+
+    async def _main() -> None:
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        installed: list[signal.Signals] = []
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, stop.set)
+                installed.append(sig)
+            except NotImplementedError, RuntimeError:
+                pass
+        try:
+            await serve_async(settings, stop_event=stop)
+        finally:
+            for sig in installed:
+                loop.remove_signal_handler(sig)
+
+    asyncio.run(_main())

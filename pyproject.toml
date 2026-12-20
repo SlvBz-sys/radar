@@ -9,6 +9,7 @@ description = "Local deterministic core for the Radar personal intelligence stat
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "croniter>=1.3",
     "pydantic-settings>=2.6",
     "PyYAML>=6.0",
     "typer>=0.15",
@@ -20,6 +21,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "mypy>=1.13",
     "ruff>=0.8",
+    "types-croniter>=8.0",
     "types-PyYAML>=6.0",
 ]
 
@@ -48,4 +50,5 @@ warn_unreachable = true
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["."]
 addopts = "-q"

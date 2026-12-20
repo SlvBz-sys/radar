@@ -9,6 +9,10 @@ import pytest
 from typer.testing import CliRunner
 
 from radar.app import create_app
+from radar.core.constants import HEARTBEAT_KEY
+from radar.core.db import Database
+from radar.core.repositories.kv import KvRepo
+from radar.core.timeutil import format_utc, now_utc
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
 
@@ -88,11 +92,21 @@ def test_doctor_and_health(cli_env: dict[str, str]) -> None:
     assert checks["wal"]["status"] == "ok"
     assert checks["schema"]["status"] == "ok"
     assert checks["vault"]["status"] == "ok"
+    assert checks["heartbeat"]["status"] == "warning"
+    assert checks["jobs"]["status"] == "ok"
     assert all(check["status"] in {"ok", "warning"} for check in checks.values())
 
     text = _invoke(["doctor"])
     assert text.exit_code == 0, text.output
     assert "[OK] schema:" in text.output
+
+    no_heartbeat = _invoke(["health"])
+    assert no_heartbeat.exit_code == 1
+    assert "FAIL] heartbeat" in no_heartbeat.output
+
+    db = Database(Path(cli_env["data"]) / "radar.db")
+    now = now_utc()
+    KvRepo(db).set_json(HEARTBEAT_KEY, format_utc(now), now=now)
 
     health = _invoke(["health"])
     assert health.exit_code == 0, health.output

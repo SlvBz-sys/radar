@@ -8,6 +8,9 @@ import pytest
 from radar.core.config import Settings
 from radar.core.db import Database
 from radar.core.migrations import apply_pending
+from radar.core.repositories.jobs import JobsRepo
+from radar.core.repositories.kv import KvRepo
+from radar.core.repositories.schedules import SchedulesRepo
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS_DIR = REPO_ROOT / "migrations"
@@ -41,3 +44,18 @@ def database(settings: Settings) -> Database:
     db = Database(settings.resolved_db_path)
     apply_pending(db, settings.migrations_dir / "core", scope="core")
     return db
+
+
+@pytest.fixture
+def jobs_repo(database: Database) -> JobsRepo:
+    return JobsRepo(database)
+
+
+@pytest.fixture
+def schedules_repo(database: Database) -> SchedulesRepo:
+    return SchedulesRepo(database)
+
+
+@pytest.fixture
+def kv_repo(database: Database) -> KvRepo:
+    return KvRepo(database)

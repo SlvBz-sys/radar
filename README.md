@@ -9,9 +9,9 @@
 
 ## Статус
 
-Реализуется **M1 — каркас**: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`.
-Дальше: M2 (asyncio-очередь и планировщик), M3 (RSS + GitHub Releases), M4 (formatter),
-M5 (бэкапы, Docker, статус-заметка).
+Реализованы **M1** (каркас: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`) и
+**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`).
+Дальше: M3 (RSS + GitHub Releases), M4 (formatter), M5 (бэкапы, Docker, статус-заметка).
 
 ## Быстрый старт
 
@@ -33,17 +33,33 @@ radar doctor
 `uv` не обязателен: проект совместим с обычным `venv` + `pip`. На VM для упаковки
 используется Docker (M5).
 
-## Команды M1
+## Команды
 
 | Команда | Назначение |
 |---|---|
+| `radar serve` | Планировщик + пул воркеров до SIGINT/SIGTERM |
 | `radar config show` | Эффективная конфигурация (JSON) |
 | `radar db upgrade` | Применить неприменённые миграции |
 | `radar db status [--json]` | Состояние схемы и список миграций |
-| `radar doctor [--json]` | Диагностика: БД, WAL, схема, vault, диск |
-| `radar health` | Быстрая проверка для healthcheck (БД, схема, vault) |
+| `radar jobs list [--status] [--type] [--limit] [--json]` | Список задач |
+| `radar jobs show <id> [--json]` | Задача: payload, прогресс, ошибки |
+| `radar jobs enqueue <type> [--payload JSON] [--priority N]` | Поставить задачу вручную |
+| `radar jobs cancel <id> [--reason ...]` | Отменить queued или запросить отмену running |
+| `radar jobs retry <id>` | Перезапустить dead/cancelled задачу |
+| `radar schedule list [--json]` | Список расписаний |
+| `radar schedule run-now <id>` | Внеочередная постановка задачи расписания |
+| `radar schedule enable\|disable <id>` | Включить/выключить расписание |
+| `radar doctor [--json]` | Диагностика: БД, WAL, схема, задачи, heartbeat, vault, диск |
+| `radar health` | Быстрая проверка для healthcheck (БД, схема, свежий heartbeat, vault) |
 
 Глобальные опции: `--env-file PATH`, `--log-level LEVEL`.
+
+После `radar db upgrade` можно поставить тестовую задачу и запустить сервер:
+
+```bash
+radar jobs enqueue core.noop
+radar serve        # воркер выполнит задачу; heartbeat обновляется каждый тик
+```
 
 ## Конфигурация
 
@@ -65,8 +81,14 @@ config/                 примеры sources.yaml и modules.yaml
 migrations/core/        0001_core_init.sql — схема БД
 scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
-src/radar/core/         код core
-tests/                  офлайн-тесты (pytest)
+src/radar/core/         код core: contracts, repositories, jobs, scheduler, runtime
+  cli.py                команды CLI
+  doctor.py             health/doctor проверки
+  config.py  db.py  migrations.py  logging.py  clock.py  timeutil.py
+  jobs/                 registry, context, asyncio WorkerPool
+  scheduler/            cron/interval math, SchedulerLoop, seeding
+  repositories/         jobs, schedules, kv
+tests/                  офлайн-тесты (pytest, pytest-asyncio)
 ```
 
 ## Правила

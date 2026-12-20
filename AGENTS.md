@@ -56,4 +56,4 @@ Core состоит из пяти подсистем: **сбор, хранени
 
 - `README.md` — быстрый старт и состав M1.
 - `migrations/core/0001_core_init.sql` — схема БД.
-- `src/radar/core/contracts.py` — публичные контракты для модулей (появится в M2).
+- `src/radar/core/contracts.py` — публичные контракты для модулей (`HandlerSpec`, `ScheduleSpec`, `JobContext`, ошибки).

@@ -34,6 +34,16 @@ class ConcurrencySettings(BaseModel):
     maintenance: int = Field(default=1, ge=1, le=64)
     default: int = Field(default=2, ge=1, le=64)
 
+    def limits(self) -> dict[str, int]:
+        """Return a mapping of concurrency group name to max parallel jobs."""
+        return {
+            "fetch": self.fetch,
+            "cpu": self.cpu,
+            "llm": self.llm,
+            "maintenance": self.maintenance,
+            "default": self.default,
+        }
+
 
 class Settings(BaseSettings):
     """Effective runtime configuration, loaded from environment and optional .env file."""

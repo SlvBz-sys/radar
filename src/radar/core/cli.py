@@ -1,11 +1,11 @@
-"""Typer commands for the Radar core (M1: config, db, doctor, health)."""
+"""Typer commands for the Radar core (config, db, doctor, health, serve, jobs, schedule)."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 import typer
 from pydantic import ValidationError
@@ -13,8 +13,14 @@ from pydantic import ValidationError
 from radar.core.config import LOG_LEVELS, Settings
 from radar.core.db import Database
 from radar.core.doctor import format_checks, has_failures, run_doctor, run_health
-from radar.core.errors import DatabaseError, MigrationError
+from radar.core.errors import ConfigError, DatabaseError, MigrationError
+from radar.core.logging import configure_logging
 from radar.core.migrations import applied_versions, apply_pending, discover_migrations
+from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo
+from radar.core.repositories.schedules import ScheduleRow, SchedulesRepo
+from radar.core.runtime import build_registry, ensure_schema_ready
+from radar.core.runtime import serve as run_serve
+from radar.core.timeutil import format_utc, now_utc
 
 
 @dataclass(slots=True)
@@ -53,6 +59,16 @@ def _load_settings(ctx: typer.Context) -> Settings:
     return settings
 
 
+def _ready_db(settings: Settings) -> Database:
+    db = Database(settings.resolved_db_path)
+    try:
+        ensure_schema_ready(settings, db)
+    except ConfigError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    return db
+
+
 def _db_status_payload(settings: Settings) -> dict[str, object]:
     db = Database(settings.resolved_db_path)
     migrations = discover_migrations(settings.migrations_dir / "core", "core")
@@ -82,6 +98,32 @@ def _db_status_payload(settings: Settings) -> dict[str, object]:
     }
 
 
+def _job_line(job: JobRow) -> str:
+    progress = "-"
+    if job.progress is not None:
+        percent = job.progress.get("percent")
+        message = job.progress.get("message")
+        progress = f"{percent if percent is not None else '-'}%"
+        if message:
+            progress += f" {message}"
+    return (
+        f"{job.id}\t{job.status}\t{job.type}\t{job.attempts}/{job.max_attempts}\t"
+        f"{format_utc(job.run_after)}\t{progress}"
+    )
+
+
+def _schedule_line(schedule: ScheduleRow) -> str:
+    timing = (
+        f"every {schedule.interval_seconds}s"
+        if schedule.kind == "interval"
+        else f"cron {schedule.cron_expr} ({schedule.timezone})"
+    )
+    return (
+        f"{schedule.id}\t{'enabled' if schedule.enabled else 'disabled'}\t"
+        f"{schedule.job_type}\t{timing}\tnext={format_utc(schedule.next_run_at)}"
+    )
+
+
 def register_core_commands(app: typer.Typer) -> None:
     """Attach core commands and command groups to the root Typer app."""
 
@@ -101,8 +143,14 @@ def register_core_commands(app: typer.Typer) -> None:
 
     config_app = typer.Typer(help="Effective configuration.", no_args_is_help=True)
     db_app = typer.Typer(help="Database migrations and schema status.", no_args_is_help=True)
+    jobs_app = typer.Typer(help="Job queue inspection and control.", no_args_is_help=True)
+    schedule_app = typer.Typer(help="Schedules inspection and control.", no_args_is_help=True)
     app.add_typer(config_app, name="config")
     app.add_typer(db_app, name="db")
+    app.add_typer(jobs_app, name="jobs")
+    app.add_typer(schedule_app, name="schedule")
+
+    # ---------- config ----------
 
     @config_app.command("show")
     def config_show(ctx: typer.Context) -> None:
@@ -110,6 +158,8 @@ def register_core_commands(app: typer.Typer) -> None:
         settings = _load_settings(ctx)
         payload = settings.model_dump(mode="json")
         typer.echo(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
+
+    # ---------- db ----------
 
     @db_app.command("upgrade")
     def db_upgrade(ctx: typer.Context) -> None:
@@ -155,12 +205,14 @@ def register_core_commands(app: typer.Typer) -> None:
             typer.echo(f"unknown applied: {payload['unknown']}")
         typer.echo(f"current: {payload['current']}")
 
+    # ---------- doctor / health / serve ----------
+
     @app.command("doctor")
     def doctor(
         ctx: typer.Context,
         json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
     ) -> None:
-        """Run full diagnostics: database, WAL, schema, vault, disk."""
+        """Run full diagnostics: database, WAL, schema, jobs, heartbeat, vault, disk."""
         settings = _load_settings(ctx)
         checks = run_doctor(settings, Database(settings.resolved_db_path))
         if json_output:
@@ -184,3 +236,245 @@ def register_core_commands(app: typer.Typer) -> None:
         typer.echo(format_checks(checks))
         if has_failures(checks):
             raise typer.Exit(code=1)
+
+    @app.command("serve")
+    def serve_command(ctx: typer.Context) -> None:
+        """Run scheduler and worker pool until SIGINT/SIGTERM."""
+        settings = _load_settings(ctx)
+        configure_logging(settings.log_level)
+        try:
+            run_serve(settings)
+        except (ConfigError, DatabaseError, MigrationError, OSError) as exc:
+            typer.echo(f"Cannot start serve: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        except KeyboardInterrupt:
+            return
+
+    # ---------- jobs ----------
+
+    @jobs_app.command("list")
+    def jobs_list(
+        ctx: typer.Context,
+        status: Annotated[str | None, typer.Option("--status", help="Filter by status.")] = None,
+        type_filter: Annotated[
+            str | None, typer.Option("--type", help="Filter by job type.")
+        ] = None,
+        limit: Annotated[int, typer.Option("--limit", help="Max rows (1..1000).")] = 20,
+        json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+    ) -> None:
+        """List jobs, newest first."""
+        settings = _load_settings(ctx)
+        if status is not None and status not in JOB_STATUSES:
+            allowed = ", ".join(JOB_STATUSES)
+            typer.echo(f"Invalid status {status!r}; expected one of: {allowed}", err=True)
+            raise typer.Exit(code=1)
+        if not 1 <= limit <= 1000:
+            typer.echo("--limit must be between 1 and 1000", err=True)
+            raise typer.Exit(code=1)
+        repo = JobsRepo(_ready_db(settings))
+        jobs = repo.list(status=status, type_name=type_filter, limit=limit)
+        if json_output:
+            typer.echo(json.dumps([job.as_dict() for job in jobs], ensure_ascii=False, indent=2))
+            return
+        if not jobs:
+            typer.echo("No jobs.")
+            return
+        for job in jobs:
+            typer.echo(_job_line(job))
+
+    @jobs_app.command("show")
+    def jobs_show(
+        ctx: typer.Context,
+        job_id: Annotated[int, typer.Argument(help="Job id.")],
+        json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+    ) -> None:
+        """Show one job with payload, progress and errors."""
+        settings = _load_settings(ctx)
+        job = JobsRepo(_ready_db(settings)).get(job_id)
+        if job is None:
+            typer.echo(f"Job not found: {job_id}", err=True)
+            raise typer.Exit(code=1)
+        payload = job.as_dict()
+        if json_output:
+            typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+            return
+        for key, value in payload.items():
+            rendered = (
+                json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
+            )
+            typer.echo(f"{key}: {rendered}")
+
+    @jobs_app.command("enqueue")
+    def jobs_enqueue(
+        ctx: typer.Context,
+        type_name: Annotated[str, typer.Argument(help="Registered job type, e.g. core.noop.")],
+        payload: Annotated[str, typer.Option("--payload", help="JSON object payload.")] = "{}",
+        priority: Annotated[
+            int | None, typer.Option("--priority", help="Override handler priority.")
+        ] = None,
+    ) -> None:
+        """Enqueue a job immediately using registered handler metadata."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        try:
+            registry = build_registry()
+        except ValueError as exc:
+            typer.echo(f"Cannot build handler registry: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        spec = registry.get(type_name)
+        if spec is None:
+            known = ", ".join(sorted(item.type for item in registry.all())) or "none"
+            typer.echo(f"Unknown job type {type_name!r}; registered: {known}", err=True)
+            raise typer.Exit(code=1)
+
+        try:
+            parsed: object = json.loads(payload)
+        except json.JSONDecodeError as exc:
+            typer.echo(f"Invalid --payload JSON: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        if not isinstance(parsed, dict):
+            typer.echo("--payload must be a JSON object", err=True)
+            raise typer.Exit(code=1)
+        payload_dict = cast(dict[str, Any], parsed)
+        try:
+            validated = spec.payload_model.model_validate(payload_dict)
+        except ValidationError as exc:
+            typer.echo(f"Payload validation failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        normalized: dict[str, Any] = validated.model_dump(mode="json")
+
+        now = now_utc()
+        job_id = JobsRepo(db).enqueue(
+            type=type_name,
+            payload=normalized,
+            priority=priority if priority is not None else spec.priority,
+            run_after=now,
+            max_attempts=spec.max_attempts,
+            now=now,
+        )
+        if job_id is None:
+            typer.echo("Job was not enqueued", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Enqueued job {job_id} ({type_name}).")
+
+    @jobs_app.command("cancel")
+    def jobs_cancel(
+        ctx: typer.Context,
+        job_id: Annotated[int, typer.Argument(help="Job id.")],
+        reason: Annotated[str, typer.Option("--reason", help="Cancellation reason.")] = (
+            "cancelled by user"
+        ),
+    ) -> None:
+        """Cancel a queued job or request cooperative cancellation of a running job."""
+        settings = _load_settings(ctx)
+        updated = JobsRepo(_ready_db(settings)).cancel(job_id, reason=reason, now=now_utc())
+        if updated is None:
+            typer.echo(f"Job not found: {job_id}", err=True)
+            raise typer.Exit(code=1)
+        if updated.status == "cancelled":
+            typer.echo(f"Job {job_id} cancelled.")
+        elif updated.status == "running" and updated.cancel_requested_at is not None:
+            typer.echo(f"Cancellation requested for job {job_id}.")
+        else:
+            typer.echo(f"Job {job_id} is already {updated.status}.")
+
+    @jobs_app.command("retry")
+    def jobs_retry(
+        ctx: typer.Context,
+        job_id: Annotated[int, typer.Argument(help="Job id.")],
+    ) -> None:
+        """Requeue a dead or cancelled job with a fresh attempt counter."""
+        settings = _load_settings(ctx)
+        ok = JobsRepo(_ready_db(settings)).manual_retry(job_id, now=now_utc())
+        if not ok:
+            typer.echo(f"Job {job_id} not found or not in dead/cancelled status", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Job {job_id} requeued.")
+
+    # ---------- schedule ----------
+
+    @schedule_app.command("list")
+    def schedule_list(
+        ctx: typer.Context,
+        json_output: Annotated[bool, typer.Option("--json", help="Print JSON.")] = False,
+    ) -> None:
+        """List schedules."""
+        settings = _load_settings(ctx)
+        schedules = SchedulesRepo(_ready_db(settings)).list()
+        if json_output:
+            typer.echo(
+                json.dumps(
+                    [schedule.as_dict() for schedule in schedules], ensure_ascii=False, indent=2
+                )
+            )
+            return
+        if not schedules:
+            typer.echo("No schedules.")
+            return
+        for schedule in schedules:
+            typer.echo(_schedule_line(schedule))
+
+    @schedule_app.command("run-now")
+    def schedule_run_now(
+        ctx: typer.Context,
+        schedule_id: Annotated[str, typer.Argument(help="Schedule id.")],
+    ) -> None:
+        """Enqueue a scheduled job immediately without changing its next_run_at."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        schedule = SchedulesRepo(db).get(schedule_id)
+        if schedule is None:
+            typer.echo(f"Schedule not found: {schedule_id}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            registry = build_registry()
+        except ValueError as exc:
+            typer.echo(f"Cannot build handler registry: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        spec = registry.get(schedule.job_type)
+        if spec is None:
+            typer.echo(
+                f"Schedule {schedule_id!r} references unregistered job type {schedule.job_type!r}",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        now = now_utc()
+        job_id = JobsRepo(db).enqueue(
+            type=schedule.job_type,
+            payload=schedule.payload(),
+            priority=spec.priority,
+            run_after=now,
+            max_attempts=spec.max_attempts,
+            idempotency_key=f"sched:{schedule.id}:manual:{format_utc(now)}",
+            now=now,
+        )
+        if job_id is None:
+            typer.echo("Job was not enqueued", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Enqueued job {job_id} ({schedule.job_type}) from schedule {schedule_id}.")
+
+    def _set_schedule_enabled(ctx: typer.Context, schedule_id: str, enabled: bool) -> None:
+        settings = _load_settings(ctx)
+        changed = SchedulesRepo(_ready_db(settings)).set_enabled(
+            schedule_id, enabled, now=now_utc()
+        )
+        if not changed:
+            typer.echo(f"Schedule not found: {schedule_id}", err=True)
+            raise typer.Exit(code=1)
+        typer.echo(f"Schedule {schedule_id} {'enabled' if enabled else 'disabled'}.")
+
+    @schedule_app.command("enable")
+    def schedule_enable(
+        ctx: typer.Context,
+        schedule_id: Annotated[str, typer.Argument(help="Schedule id.")],
+    ) -> None:
+        """Enable a schedule."""
+        _set_schedule_enabled(ctx, schedule_id, True)
+
+    @schedule_app.command("disable")
+    def schedule_disable(
+        ctx: typer.Context,
+        schedule_id: Annotated[str, typer.Argument(help="Schedule id.")],
+    ) -> None:
+        """Disable a schedule."""
+        _set_schedule_enabled(ctx, schedule_id, False)

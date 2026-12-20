@@ -8,13 +8,18 @@ import sqlite3
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
 from radar.core.config import Settings
+from radar.core.constants import HEARTBEAT_KEY
 from radar.core.db import Database
 from radar.core.errors import DatabaseError, MigrationError
 from radar.core.migrations import applied_versions, discover_migrations
+from radar.core.repositories.jobs import JobsRepo
+from radar.core.repositories.kv import KvRepo
+from radar.core.timeutil import now_utc, parse_utc
 
 CheckStatus = Literal["ok", "warning", "error"]
 
@@ -101,6 +106,58 @@ def check_schema(db: Database, migrations_dir: Path) -> Check:
     return Check("schema", "ok", f"core schema version {max(known)}")
 
 
+def check_heartbeat(
+    settings: Settings,
+    db: Database,
+    now: datetime,
+    *,
+    strict: bool,
+) -> Check:
+    """Check scheduler heartbeat freshness; strict turns stale/missing into an error."""
+    fail_status: CheckStatus = "error" if strict else "warning"
+    try:
+        value = KvRepo(db).get_json(HEARTBEAT_KEY)
+    except (DatabaseError, sqlite3.Error) as exc:
+        return Check("heartbeat", fail_status, f"cannot read scheduler heartbeat: {exc}")
+
+    if not isinstance(value, str):
+        return Check(
+            "heartbeat",
+            fail_status,
+            "scheduler heartbeat missing (is 'radar serve' running?)",
+        )
+    try:
+        beat = parse_utc(value)
+    except ValueError:
+        return Check("heartbeat", fail_status, f"invalid heartbeat timestamp: {value!r}")
+
+    age_seconds = (now - beat).total_seconds()
+    max_age = max(3.0 * settings.scheduler_tick_seconds, 1.0)
+    if age_seconds > max_age:
+        return Check(
+            "heartbeat",
+            fail_status,
+            f"stale scheduler heartbeat: last tick {age_seconds:.1f}s ago (max {max_age:.1f}s)",
+        )
+    return Check("heartbeat", "ok", f"last tick {age_seconds:.1f}s ago")
+
+
+def check_jobs(db: Database, now: datetime) -> Check:
+    try:
+        summary = JobsRepo(db).summary(now=now)
+    except (DatabaseError, sqlite3.Error) as exc:
+        return Check("jobs", "error", f"cannot read jobs: {exc}")
+
+    detail = f"queued={summary.queued}, running={summary.running}, dead_24h={summary.dead_24h}"
+    if summary.expired_leases > 0:
+        return Check(
+            "jobs",
+            "error",
+            f"{summary.expired_leases} running job(s) with expired lease; {detail}",
+        )
+    return Check("jobs", "ok", detail)
+
+
 def check_vault(settings: Settings) -> Check:
     vault = settings.vault_root
     if not vault.exists():
@@ -133,14 +190,23 @@ def check_disk(path: Path, label: str) -> Check:
     return Check(f"disk_{label}", "ok", detail)
 
 
-def run_doctor(settings: Settings, db: Database) -> list[Check]:
-    """Full diagnostics: database, WAL, schema, vault, disk space."""
+def run_doctor(
+    settings: Settings,
+    db: Database,
+    now: datetime | None = None,
+) -> list[Check]:
+    """Full diagnostics: database, WAL, schema, jobs, heartbeat, vault, disk space."""
+    now_dt = now if now is not None else now_utc()
     checks: list[Check] = []
     db_check = check_database(db)
     checks.append(db_check)
     if db_check.status == "ok":
         checks.append(check_wal(db))
-        checks.append(check_schema(db, settings.migrations_dir / "core"))
+        schema_check = check_schema(db, settings.migrations_dir / "core")
+        checks.append(schema_check)
+        if schema_check.status == "ok":
+            checks.append(check_jobs(db, now_dt))
+            checks.append(check_heartbeat(settings, db, now_dt, strict=False))
     checks.append(check_vault(settings))
     if settings.data_dir.exists():
         checks.append(check_disk(settings.data_dir, "data"))
@@ -149,12 +215,20 @@ def run_doctor(settings: Settings, db: Database) -> list[Check]:
     return checks
 
 
-def run_health(settings: Settings, db: Database) -> list[Check]:
-    """Fast checks for container healthcheck: database readable, schema current, vault writable."""
+def run_health(
+    settings: Settings,
+    db: Database,
+    now: datetime | None = None,
+) -> list[Check]:
+    """Fast checks for container healthcheck: DB, schema, fresh heartbeat, vault."""
+    now_dt = now if now is not None else now_utc()
     checks: list[Check] = []
     db_check = check_database(db)
     checks.append(db_check)
     if db_check.status == "ok":
-        checks.append(check_schema(db, settings.migrations_dir / "core"))
+        schema_check = check_schema(db, settings.migrations_dir / "core")
+        checks.append(schema_check)
+        if schema_check.status == "ok":
+            checks.append(check_heartbeat(settings, db, now_dt, strict=True))
     checks.append(check_vault(settings))
     return checks
