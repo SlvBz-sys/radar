@@ -1,4 +1,262 @@
-# Radar source registry (Core v1 adapters: rss, github_releases).
-# Apply changes on a running server manually: radar sources sync
 version: 1
-sources: []
+sources:
+  # ---------- AI и технологии ----------
+  - id: hn
+    title: "Hacker News"
+    adapter: rss
+    endpoint: "https://news.ycombinator.com/rss"
+    poll_interval: 30m
+    tags: [ai, dev]
+
+  - id: lobsters
+    title: "Lobsters"
+    adapter: rss
+    endpoint: "https://lobste.rs/rss"
+    poll_interval: 1h
+    tags: [ai, devops, linux]
+
+  - id: arxiv-ai
+    title: "arXiv cs.AI"
+    adapter: rss
+    endpoint: "https://rss.arxiv.org/rss/cs.AI"
+    poll_interval: 6h
+    tags: [ai, research]
+
+  - id: huggingface-blog
+    title: "Hugging Face Blog"
+    adapter: rss
+    endpoint: "https://huggingface.co/blog/feed.xml"
+    poll_interval: 6h
+    tags: [ai]
+
+  - id: openai-news
+    title: "OpenAI News"
+    adapter: rss
+    endpoint: "https://openai.com/news/rss.xml"
+    poll_interval: 12h
+    tags: [ai, models]
+
+  - id: deepmind-blog
+    title: "Google DeepMind News"
+    adapter: rss
+    endpoint: "https://deepmind.google/blog/rss.xml"
+    poll_interval: 12h
+    tags: [ai, research]
+
+  - id: simonw
+    title: "Simon Willison's Weblog"
+    adapter: rss
+    endpoint: "https://simonwillison.net/atom/everything/"
+    poll_interval: 2h
+    tags: [ai, dev]
+
+  - id: import-ai
+    title: "Import AI"
+    adapter: rss
+    endpoint: "https://importai.substack.com/feed"
+    poll_interval: 12h
+    tags: [ai, research]
+
+  - id: github-ai
+    title: "GitHub Blog — AI & ML"
+    adapter: rss
+    endpoint: "https://github.blog/ai-and-ml/feed/"
+    poll_interval: 6h
+    tags: [ai, devops]
+
+  - id: mit-tr-ai
+    title: "MIT Technology Review — AI"
+    adapter: rss
+    endpoint: "https://www.technologyreview.com/topic/artificial-intelligence/feed/"
+    poll_interval: 6h
+    tags: [ai]
+
+  - id: github-ollama
+    title: "Ollama releases"
+    adapter: github_releases
+    endpoint: "https://api.github.com/repos/ollama/ollama"
+    poll_interval: 12h
+    tags: [ai, homelab, local-llm]
+    options:
+      include_prereleases: false
+      max_pages: 2
+      token_env: GITHUB_TOKEN
+
+  # ---------- Homelab / Linux ----------
+  - id: phoronix
+    title: "Phoronix"
+    adapter: rss
+    endpoint: "https://www.phoronix.com/rss.php"
+    poll_interval: 1h
+    tags: [linux, hardware]
+
+  - id: lwn
+    title: "LWN.net"
+    adapter: rss
+    endpoint: "https://lwn.net/headlines/rss"
+    poll_interval: 2h
+    tags: [linux, kernel]
+
+  - id: servethehome
+    title: "ServeTheHome"
+    adapter: rss
+    endpoint: "https://www.servethehome.com/feed/"
+    poll_interval: 6h
+    tags: [homelab, hardware]
+
+  - id: jeffgeerling
+    title: "Jeff Geerling"
+    adapter: rss
+    endpoint: "https://www.jeffgeerling.com/blog.xml"
+    poll_interval: 6h
+    tags: [homelab, linux]
+
+  - id: level1-forum
+    title: "Level1Techs Forum"
+    adapter: rss
+    endpoint: "https://forum.level1techs.com/latest.rss"
+    poll_interval: 2h
+    tags: [homelab, hardware]
+
+  - id: proxmox-forum
+    title: "Proxmox Support Forum"
+    adapter: rss
+    endpoint: "https://forum.proxmox.com/forums/-/index.rss"
+    poll_interval: 2h
+    tags: [homelab, proxmox]
+
+  - id: arch-news
+    title: "Arch Linux News"
+    adapter: rss
+    endpoint: "https://archlinux.org/feeds/news/"
+    poll_interval: 6h
+    tags: [linux, patches]
+
+  - id: debian-news
+    title: "Debian News"
+    adapter: rss
+    endpoint: "https://www.debian.org/News/news"
+    poll_interval: 12h
+    tags: [linux, debian]
+
+  # ---------- Linux / DevOps ----------
+  - id: kubernetes-blog
+    title: "Kubernetes Blog"
+    adapter: rss
+    endpoint: "https://kubernetes.io/feed.xml"
+    poll_interval: 6h
+    tags: [devops, kubernetes]
+
+  - id: cncf-blog
+    title: "CNCF Blog"
+    adapter: rss
+    endpoint: "https://www.cncf.io/feed/"
+    poll_interval: 6h
+    tags: [devops, cloudnative]
+
+  - id: docker-blog
+    title: "Docker Blog"
+    adapter: rss
+    endpoint: "https://www.docker.com/blog/feed/"
+    poll_interval: 6h
+    tags: [devops, containers]
+
+  - id: hashicorp-blog
+    title: "HashiCorp Blog"
+    adapter: rss
+    endpoint: "https://www.hashicorp.com/blog/feed.xml"
+    poll_interval: 6h
+    tags: [devops, iac]
+
+  - id: gitlab-blog
+    title: "GitLab Blog"
+    adapter: rss
+    endpoint: "https://about.gitlab.com/atom.xml"
+    poll_interval: 6h
+    tags: [devops, ci]
+
+  - id: cloudflare-blog
+    title: "Cloudflare Blog"
+    adapter: rss
+    endpoint: "https://blog.cloudflare.com/rss/"
+    poll_interval: 6h
+    tags: [devops, network]
+
+  - id: sreweekly
+    title: "SRE Weekly"
+    adapter: rss
+    endpoint: "https://sreweekly.com/feed/"
+    poll_interval: 12h
+    tags: [devops, sre]
+
+  - id: thenewstack
+    title: "The New Stack"
+    adapter: rss
+    endpoint: "https://thenewstack.io/feed/"
+    poll_interval: 2h
+    tags: [devops, cloudnative]
+
+  - id: azure-blog
+    title: "Microsoft Azure Blog"
+    adapter: rss
+    endpoint: "https://azure.microsoft.com/en-us/blog/feed/"
+    poll_interval: 6h
+    tags: [devops, azure, corp]
+
+  # ---------- Windows / корпоративный контур ----------
+  - id: m365-roadmap
+    title: "Microsoft 365 Roadmap"
+    adapter: rss
+    endpoint: "https://www.microsoft.com/releasecommunications/api/v2/m365/rss"
+    poll_interval: 12h
+    tags: [windows, m365, corp]
+
+  - id: azure-updates
+    title: "Azure Service Updates"
+    adapter: rss
+    endpoint: "https://www.microsoft.com/releasecommunications/api/v2/azure/rss"
+    poll_interval: 6h
+    tags: [azure, corp]
+
+  - id: m365-copilot-blog
+    title: "Microsoft Copilot Blog"
+    adapter: rss
+    endpoint: "https://www.microsoft.com/en-us/microsoft-365/blog/feed/"
+    poll_interval: 12h
+    tags: [windows, m365, ai]
+
+  - id: 4sysops
+    title: "4sysops"
+    adapter: rss
+    endpoint: "https://4sysops.com/feed/"
+    poll_interval: 6h
+    tags: [windows, sysadmin]
+
+  - id: petri
+    title: "Petri IT Knowledgebase"
+    adapter: rss
+    endpoint: "https://petri.com/feed/"
+    poll_interval: 6h
+    tags: [windows, sysadmin]
+
+  - id: powershell-team
+    title: "PowerShell Team Blog"
+    adapter: rss
+    endpoint: "https://devblogs.microsoft.com/powershell/feed/"
+    poll_interval: 12h
+    tags: [windows, powershell]
+
+  - id: windows-commandline
+    title: "Windows Command Line Blog"
+    adapter: rss
+    endpoint: "https://devblogs.microsoft.com/commandline/feed/"
+    poll_interval: 12h
+    tags: [windows, tools]
+
+  # ---------- Патчи (минимальная строка) ----------
+  - id: ubuntu-security
+    title: "Ubuntu Security Notices"
+    adapter: rss
+    endpoint: "https://ubuntu.com/security/notices/rss.xml"
+    poll_interval: 6h
+    tags: [patches, linux]
