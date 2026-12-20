@@ -60,6 +60,16 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert settings.concurrency.cpu == 2
 
 
+def test_env_example_extra_keys_are_ignored_by_settings(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "RADAR_TIMEZONE=UTC\nGITHUB_TOKEN=secret-token\nVAULT_HOST_PATH=/some/host/path\n",
+        encoding="utf-8",
+    )
+    settings = Settings(_env_file=env_file)
+    assert settings.timezone == "UTC"
+
+
 def test_env_file_loading(tmp_path: Path) -> None:
     env_file = tmp_path / "custom.env"
     env_file.write_text(

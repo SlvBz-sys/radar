@@ -57,3 +57,7 @@ class VaultPathError(VaultError):
 
 class TemplateError(VaultError):
     """Template lookup, syntax or rendering failure."""
+
+
+class BackupError(RadarError):
+    """Database backup could not be created or verified."""

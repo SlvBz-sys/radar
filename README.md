@@ -9,11 +9,10 @@
 
 ## Статус
 
-Реализованы **M1** (каркас: конфиг, время, логи, SQLite, миграции, CLI, `doctor`/`health`),
-**M2** (asyncio-очередь, планировщик, `serve`, прогресс/отмена задач, `core.noop`),
-**M3** (HTTP-клиент, адаптеры RSS и GitHub Releases, `sources sync/list/test/enable`,
-`core.fetch_source`) и **M4** (formatter: Jinja2-шаблоны, write-once заметки, машинные файлы,
-атомарная запись, реестр `artifacts`). Дальше: M5 (бэкапы, Docker, статус-заметка).
+Реализованы **M1–M5**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub,
+formatter с write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка,
+очистка журнала) и Docker-упаковка. Проектирование core завершено; Docker-сборка и smoke
+на VM выполняются на стороне сервера (локально Docker не установлен).
 
 ## Быстрый старт
 
@@ -33,7 +32,7 @@ radar doctor
 ```
 
 `uv` не обязателен: проект совместим с обычным `venv` + `pip`. На VM для упаковки
-используется Docker (M5).
+используется Docker (см. раздел ниже).
 
 ## Команды
 
@@ -48,6 +47,8 @@ radar doctor
 | `radar jobs enqueue <type> [--payload JSON] [--priority N]` | Поставить задачу вручную |
 | `radar jobs cancel <id> [--reason ...]` | Отменить queued или запросить отмену running |
 | `radar jobs retry <id>` | Перезапустить dead/cancelled задачу |
+| `radar jobs purge [--status done\|dead\|cancelled] [--older-than-days N]` | Удалить старые записи журнала задач |
+| `radar backup` | Вручную создать и проверить локальный `VACUUM INTO` бэкап |
 | `radar schedule list [--json]` | Список расписаний |
 | `radar schedule run-now <id>` | Внеочередная постановка задачи расписания |
 | `radar schedule enable\|disable <id>` | Включить/выключить расписание |
@@ -67,6 +68,41 @@ radar doctor
 radar jobs enqueue core.noop
 radar serve        # воркер выполнит задачу; heartbeat обновляется каждый тик
 ```
+
+## Фоновые задачи и обслуживание
+
+`radar serve` при старте идемпотентно создаёт встроенные расписания:
+
+| Расписание | Когда | Что делает |
+|---|---|---|
+| `core.backup` | ежедневно 03:00 (таймзона `RADAR_TIMEZONE`) | `VACUUM INTO /data/backups/radar-YYYYMMDD-HHMMSS.db`, `PRAGMA quick_check`, ротация до `RADAR_BACKUP_KEEP` (по умолчанию 7); перед запуском проверяет свободное место |
+| `core.integrity` | воскресенье 04:00 | `PRAGMA integrity_check` + `PRAGMA optimize`, результат в `kv` и статус-заметке |
+| `core.status_note` | каждые 15 минут | перезаписывает `_machine/_status.md` в vault: БД, очередь, источники, расписания, бэкапы, integrity |
+| `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
+
+Ручной запуск: `radar backup` или `radar jobs enqueue core.status_note` (при работающем `serve`).
+
+## Docker и VM
+
+```bash
+cp .env.example .env
+# отредактируйте .env: VAULT_HOST_PATH=<путь к Obsidian>/Radar (или оставьте ./vault)
+# заполните GITHUB_TOKEN при необходимости
+docker compose up -d --build
+docker compose ps
+docker compose logs -f radar
+```
+
+- Один контейнер `radar`: non-root UID/GID `1000:1000`, `read_only: true`, `tmpfs: /tmp`,
+  тома `/data` (named volume `radar-data`) и `/vault` (bind-mount), `./config` — read-only.
+- Entrypoint: `radar db upgrade && exec radar serve`; healthcheck — `radar health` каждые 30 с.
+- Логи — JSON в stdout, ротация `json-file` 10 МБ × 3; порты наружу не публикуются.
+- Обновление: свежий бэкап (`radar backup` или ночной) → `git pull` → `docker compose up -d --build`
+  → `radar doctor` внутри контейнера (`docker compose exec radar radar doctor`).
+- **Бэкапы и восстановление:** локальные копии в `/data/backups` (3–7 последних) +
+  Proxmox Backup Server для VM/`/data`. Восстановление: остановить контейнер → заменить
+  `radar.db` копией (удалить `radar.db-wal`/`-shm`) → `radar db upgrade` → запустить →
+  `radar doctor`. Проверьте восстановление на практике один раз.
 
 ## Конфигурация
 
@@ -97,7 +133,9 @@ src/radar/core/         код core: contracts, collect, repositories, jobs, sch
   jobs/                 registry, context, asyncio WorkerPool
   scheduler/            cron/interval math, SchedulerLoop, seeding
   vault/                paths/slug, Jinja2 templates, VaultFormatter, встроенные шаблоны
+  maintenance.py        backup, integrity_check, status note, prune jobs, core schedules
   repositories/         jobs, schedules, kv, sources, raw_items, artifacts
+Dockerfile  compose.yaml  .dockerignore
 tests/                  офлайн-тесты (pytest, pytest-asyncio)
 ```
 

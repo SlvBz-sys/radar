@@ -5,19 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Any, cast
 
 import typer
+from dotenv import load_dotenv
 from pydantic import ValidationError
 
 from radar.core.collect.dryrun import SourceTestResult, dry_run_source
 from radar.core.collect.http import AsyncHttpClient
 from radar.core.collect.sync import enable_source, sync_sources
 from radar.core.config import LOG_LEVELS, Settings
+from radar.core.constants import BACKUP_LAST_KEY
 from radar.core.db import Database
 from radar.core.doctor import format_checks, has_failures, run_doctor, run_health
 from radar.core.errors import (
+    BackupError,
     ConfigError,
     ConflictError,
     DatabaseError,
@@ -26,8 +30,10 @@ from radar.core.errors import (
     VaultError,
 )
 from radar.core.logging import configure_logging
+from radar.core.maintenance import backup_database
 from radar.core.migrations import applied_versions, apply_pending, discover_migrations
-from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo
+from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo, JobStatus
+from radar.core.repositories.kv import KvRepo
 from radar.core.repositories.schedules import ScheduleRow, SchedulesRepo
 from radar.core.repositories.sources import SourceRow, SourcesRepo
 from radar.core.runtime import build_registry, ensure_schema_ready
@@ -48,6 +54,10 @@ def _state(ctx: typer.Context) -> CliState:
 
 
 def _build_settings(env_file: Path | None) -> Settings:
+    path = env_file if env_file is not None else Path(".env")
+    if path.is_file():
+        # Make secrets and adapter token variables from .env visible to adapters via os.environ.
+        load_dotenv(path, override=False)
     if env_file:
         # pydantic-settings accepts _env_file at runtime; its generated __init__ stub omits it.
         return Settings(_env_file=env_file)  # type: ignore[call-arg]
@@ -281,6 +291,33 @@ def register_core_commands(app: typer.Typer) -> None:
         except KeyboardInterrupt:
             return
 
+    @app.command("backup")
+    def backup_command(ctx: typer.Context) -> None:
+        """Create and verify a local VACUUM INTO backup, rotating old copies."""
+        settings = _load_settings(ctx)
+        db = _ready_db(settings)
+        settings.ensure_data_dirs()
+        now = now_utc()
+        try:
+            result = backup_database(settings, db, now=now)
+            KvRepo(db).set_json(
+                BACKUP_LAST_KEY,
+                {
+                    "path": str(result.path),
+                    "at": format_utc(now),
+                    "size_bytes": result.size_bytes,
+                    "removed": [path.name for path in result.removed],
+                },
+                now=now,
+            )
+        except (BackupError, DatabaseError, OSError) as exc:
+            typer.echo(f"Backup failed: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(
+            f"Backup created: {result.path} "
+            f"({result.size_bytes} bytes, removed={len(result.removed)})"
+        )
+
     # ---------- jobs ----------
 
     @jobs_app.command("list")
@@ -421,6 +458,35 @@ def register_core_commands(app: typer.Typer) -> None:
             typer.echo(f"Job {job_id} not found or not in dead/cancelled status", err=True)
             raise typer.Exit(code=1)
         typer.echo(f"Job {job_id} requeued.")
+
+    @jobs_app.command("purge")
+    def jobs_purge(
+        ctx: typer.Context,
+        status: Annotated[
+            str,
+            typer.Option("--status", help="Terminal status to purge: done, dead or cancelled."),
+        ] = "done",
+        older_than_days: Annotated[
+            int | None,
+            typer.Option("--older-than-days", help="Age threshold (default: job_retention_days)."),
+        ] = None,
+    ) -> None:
+        """Delete finished journal jobs in a terminal status older than the threshold."""
+        settings = _load_settings(ctx)
+        if status not in ("done", "dead", "cancelled"):
+            typer.echo("--status must be one of: done, dead, cancelled", err=True)
+            raise typer.Exit(code=1)
+        days = settings.job_retention_days if older_than_days is None else older_than_days
+        if days < 0:
+            typer.echo("--older-than-days must be non-negative", err=True)
+            raise typer.Exit(code=1)
+        now = now_utc()
+        cutoff = now - timedelta(days=days)
+        deleted = JobsRepo(_ready_db(settings)).purge_finished(
+            statuses=(cast(JobStatus, status),),
+            before=cutoff,
+        )
+        typer.echo(f"Purged {deleted} {status} job(s) older than {days} day(s).")
 
     # ---------- schedule ----------
 

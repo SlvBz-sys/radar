@@ -1,0 +1,42 @@
+# Radar status
+
+Generated at {{ generated_at | utc }}.
+This machine file is rewritten automatically; do not edit it by hand.
+
+## Database
+- path: `{{ db_path }}`
+- size_bytes: {{ db_size_bytes }}
+- disk_free_bytes: {{ disk_free_bytes if disk_free_bytes is not none else 'unknown' }}
+- scheduler_heartbeat: {{ heartbeat or 'never' }}
+
+## Jobs
+- queued: {{ jobs_summary.queued }}
+- running: {{ jobs_summary.running }}
+- expired_leases: {{ jobs_summary.expired_leases }}
+- dead_24h: {{ jobs_summary.dead_24h }}
+
+## Sources
+{% if sources %}
+{% for source in sources %}- **{{ source.id }}** — {{ source.status }}, enabled={{ 'yes' if source.enabled else 'no' }}, failures={{ source.consecutive_failures }}, last_success={{ (source.last_success_at | utc) or 'never' }}
+{% endfor %}
+{% else %}
+- none configured
+{% endif %}
+
+## Schedules
+{% if schedules %}
+{% for schedule in schedules %}- `{{ schedule.id }}` ({{ schedule.owner }}) — {{ schedule.job_type }}, {{ 'enabled' if schedule.enabled else 'disabled' }}, next={{ schedule.next_run_at | utc }}
+{% endfor %}
+{% else %}
+- none configured
+{% endif %}
+
+## Backups
+{% if backup_last %}- last: `{{ backup_last.path }}` at {{ backup_last.at }} ({{ backup_last.size_bytes }} bytes)
+{% else %}- last: never
+{% endif %}- local copies: {{ backups | join(', ') if backups else 'none' }}
+
+## Integrity
+{% if integrity_last %}- last: {{ 'ok' if integrity_last.ok else 'FAILED' }} — {{ integrity_last.detail }} at {{ integrity_last.at }}
+{% else %}- last: never
+{% endif %}

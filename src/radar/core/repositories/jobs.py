@@ -446,6 +446,22 @@ class JobsRepo:
             )
             return cursor.rowcount == 1
 
+    def purge_finished(self, *, statuses: Sequence[JobStatus], before: datetime) -> int:
+        """Delete finished journal jobs in the given terminal statuses older than ``before``."""
+        if not statuses:
+            return 0
+        for status in statuses:
+            if status not in ("done", "dead", "cancelled"):
+                raise ValueError(f"Cannot purge jobs in status {status!r}")
+        placeholders = ", ".join("?" for _ in statuses)
+        with self._db.write() as conn:
+            cursor = conn.execute(
+                f"DELETE FROM jobs WHERE status IN ({placeholders}) "
+                "AND finished_at IS NOT NULL AND finished_at < ?",
+                (*statuses, format_utc(before)),
+            )
+            return int(cursor.rowcount)
+
     def summary(self, *, now: datetime) -> JobsSummary:
         now_s = format_utc(now)
         since_s = format_utc(now - timedelta(days=1))

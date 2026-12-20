@@ -16,7 +16,9 @@ from radar.core.doctor import check_database, check_schema
 from radar.core.errors import ConfigError
 from radar.core.jobs.registry import HandlerRegistry
 from radar.core.jobs.worker import WorkerPool
+from radar.core.maintenance import build_core_schedules, build_maintenance_handlers
 from radar.core.scheduler.loop import SchedulerLoop
+from radar.core.scheduler.seeding import seed_schedules
 from radar.core.vault.formatter import VaultFormatter
 
 
@@ -26,6 +28,8 @@ def build_registry() -> HandlerRegistry:
     for spec in build_builtin_handlers():
         registry.register(spec)
     registry.register(build_fetch_source_handler(build_default_adapters()))
+    for spec in build_maintenance_handlers():
+        registry.register(spec)
     return registry
 
 
@@ -58,6 +62,12 @@ async def serve_async(
     stop = stop_event if stop_event is not None else asyncio.Event()
     http = AsyncHttpClient(settings)
     vault = VaultFormatter(settings, db)
+
+    seed_schedules(
+        db,
+        [("core", spec) for spec in build_core_schedules(settings.timezone)],
+        clock.now(),
+    )
 
     scheduler = SchedulerLoop(
         db=db,

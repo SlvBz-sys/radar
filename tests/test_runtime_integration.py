@@ -35,6 +35,41 @@ def test_build_registry_contains_builtin_noop() -> None:
     assert groups["fetch"] == ("core.fetch_source",)
 
 
+async def test_serve_async_seeds_core_schedules_idempotently(
+    settings: Settings, database: Database
+) -> None:
+    fast = settings.model_copy(update={"scheduler_tick_seconds": 0.05})
+    stop1 = asyncio.Event()
+    task1 = asyncio.create_task(serve_async(fast, stop_event=stop1))
+    try:
+        await wait_until(
+            lambda: KvRepo(database).get_json(HEARTBEAT_KEY) is not None,
+            timeout=3.0,
+        )
+    finally:
+        stop1.set()
+        await asyncio.wait_for(task1, timeout=3.0)
+
+    schedules = {row.id: row for row in SchedulesRepo(database).list()}
+    expected = {"core.backup", "core.integrity", "core.status_note", "core.prune_jobs"}
+    assert expected <= set(schedules)
+    assert all(schedules[schedule_id].owner == "core" for schedule_id in expected)
+    next_runs = {schedule_id: schedules[schedule_id].next_run_at for schedule_id in expected}
+
+    stop2 = asyncio.Event()
+    task2 = asyncio.create_task(serve_async(fast, stop_event=stop2))
+    try:
+        await asyncio.sleep(0.1)
+    finally:
+        stop2.set()
+        await asyncio.wait_for(task2, timeout=3.0)
+
+    schedules2 = {row.id: row for row in SchedulesRepo(database).list()}
+    for schedule_id in expected:
+        assert schedules2[schedule_id].next_run_at == next_runs[schedule_id]
+        assert schedules2[schedule_id].enabled is True
+
+
 async def test_serve_async_runs_scheduled_job_and_stops_gracefully(
     settings: Settings, database: Database
 ) -> None:

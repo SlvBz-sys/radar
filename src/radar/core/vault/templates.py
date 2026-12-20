@@ -63,6 +63,8 @@ def build_environment() -> Environment:
         undefined=StrictUndefined,
         autoescape=False,
         keep_trailing_newline=True,
+        trim_blocks=True,
+        lstrip_blocks=True,
     )
     env.filters["utc"] = _filter_utc
     env.filters["slug"] = _filter_slug
