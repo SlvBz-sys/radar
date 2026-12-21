@@ -16,4 +16,4 @@ strong_output_price_per_million: 3.96
 monthly_budget_usd: 10.0
 daily_budget_usd: 1.0
 timeout_seconds: 60.0
-max_output_tokens: 2000
+max_output_tokens: 8000

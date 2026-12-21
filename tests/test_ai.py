@@ -44,6 +44,7 @@ def test_ai_config_defaults_validation_and_loading(
     assert cfg.session_header == "x-opencode-session"
     assert cfg.monthly_budget_usd == 10.0
     assert cfg.daily_budget_usd == 1.0
+    assert cfg.max_output_tokens == 8000
     assert cfg.model_for("fast") == "deepseek-v4.1-flash"
     assert cfg.model_for("strong") == "deepseek-v4-pro"
     assert cfg.prices_for("fast") == (0.30, 1.20)

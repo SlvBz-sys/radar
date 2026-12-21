@@ -18,7 +18,7 @@ from radar.core.timeutil import format_utc, now_utc
 
 from .config import AiConfig
 
-BATCH_SIZE = 40
+BATCH_SIZE = 20
 TRANSLATION_SYSTEM_PROMPT = (
     "You are a precise technical translator. Translate each input text into Russian. "
     "Preserve product names, vendor names, version numbers, CLI commands, code tokens, "
