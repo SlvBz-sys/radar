@@ -16,7 +16,8 @@ Core состоит из пяти подсистем: **сбор, хранени
   AI-переменных окружения. LLM появится позже только в отдельных модулях.
 - **Никакой предметной логики.** В core нет «сюжетов», «трендов», «брифингов», «стека».
 - **Импорты только `modules → core`.** `radar.core` не импортирует `radar.modules`.
-  Единственное место связи — composition root `src/radar/app.py`.
+  Связь вынесена в composition-слой `src/radar/bootstrap.py` (динамический импорт по
+  `config/modules.yaml`), который вызывается из `src/radar/app.py`.
 - **Один процесс, одна БД.** Python 3.14, SQLite WAL + FTS5, asyncio-пул задач.
   Без Postgres, Redis, брокеров, ORM, Alembic, Docker-зависимостей в коде.
 
@@ -56,4 +57,5 @@ Core состоит из пяти подсистем: **сбор, хранени
 
 - `README.md` — быстрый старт и состав M1.
 - `migrations/core/0001_core_init.sql` — схема БД.
-- `src/radar/core/contracts.py` — публичные контракты для модулей (`HandlerSpec`, `ScheduleSpec`, `JobContext`, ошибки).
+- `src/radar/core/contracts.py` — публичные контракты для модулей (`Module`, `HandlerSpec`, `ScheduleSpec`, `JobContext`, ошибки).
+- `src/radar/bootstrap.py` — загрузчик модулей из `config/modules.yaml`; `src/radar/modules/` — пакеты модулей.

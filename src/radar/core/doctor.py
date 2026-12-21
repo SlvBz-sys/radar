@@ -1,4 +1,4 @@
-"""Health and diagnostics checks for the Radar core."""
+"""Health and diagnostics checks for the Radar core and enabled modules."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from radar.core.constants import HEARTBEAT_KEY
 from radar.core.db import Database
 from radar.core.errors import DatabaseError, MigrationError
 from radar.core.migrations import applied_versions, discover_migrations
+from radar.core.modules import LoadedModules
 from radar.core.repositories.jobs import JobsRepo
 from radar.core.repositories.kv import KvRepo
 from radar.core.timeutil import now_utc, parse_utc
@@ -76,15 +77,23 @@ def check_wal(db: Database) -> Check:
     return Check("wal", "ok", "journal_mode=wal")
 
 
-def check_schema(db: Database, migrations_dir: Path) -> Check:
+def check_scope_schema(
+    db: Database,
+    migrations_dir: Path,
+    *,
+    scope: str,
+    check_name: str,
+    label: str,
+) -> Check:
+    """Check that all migrations of one scope are applied and nothing newer is present."""
     try:
-        migrations = discover_migrations(migrations_dir, "core")
-        applied = applied_versions(db, "core")
+        migrations = discover_migrations(migrations_dir, scope)
+        applied = applied_versions(db, scope)
     except (MigrationError, DatabaseError, sqlite3.Error) as exc:
-        return Check("schema", "error", str(exc))
+        return Check(check_name, "error", str(exc))
 
     if not migrations:
-        return Check("schema", "error", f"no core migrations found in {migrations_dir}")
+        return Check(check_name, "error", f"no {label} migrations found in {migrations_dir}")
 
     known = {migration.version for migration in migrations}
     applied_versions_set = set(applied)
@@ -93,17 +102,42 @@ def check_schema(db: Database, migrations_dir: Path) -> Check:
 
     if unknown:
         return Check(
-            "schema",
+            check_name,
             "error",
             f"database schema is newer than code: unknown applied versions {unknown}",
         )
     if pending:
         return Check(
-            "schema",
+            check_name,
             "error",
             f"{len(pending)} pending migration(s) {pending}; run 'radar db upgrade'",
         )
-    return Check("schema", "ok", f"core schema version {max(known)}")
+    return Check(check_name, "ok", f"{label} schema version {max(known)}")
+
+
+def check_schema(db: Database, migrations_dir: Path) -> Check:
+    return check_scope_schema(
+        db,
+        migrations_dir,
+        scope="core",
+        check_name="schema",
+        label="core",
+    )
+
+
+def check_module_schemas(db: Database, modules: LoadedModules) -> list[Check]:
+    checks: list[Check] = []
+    for name, migrations_dir in modules.migrations():
+        checks.append(
+            check_scope_schema(
+                db,
+                migrations_dir,
+                scope=f"module:{name}",
+                check_name=f"schema:module:{name}",
+                label=f"module {name}",
+            )
+        )
+    return checks
 
 
 def check_heartbeat(
@@ -194,9 +228,12 @@ def run_doctor(
     settings: Settings,
     db: Database,
     now: datetime | None = None,
+    *,
+    modules: LoadedModules | None = None,
 ) -> list[Check]:
-    """Full diagnostics: database, WAL, schema, jobs, heartbeat, vault, disk space."""
+    """Full diagnostics: database, WAL, core/module schema, jobs, heartbeat, vault, disk."""
     now_dt = now if now is not None else now_utc()
+    loaded = modules if modules is not None else LoadedModules()
     checks: list[Check] = []
     db_check = check_database(db)
     checks.append(db_check)
@@ -205,6 +242,7 @@ def run_doctor(
         schema_check = check_schema(db, settings.migrations_dir / "core")
         checks.append(schema_check)
         if schema_check.status == "ok":
+            checks.extend(check_module_schemas(db, loaded))
             checks.append(check_jobs(db, now_dt))
             checks.append(check_heartbeat(settings, db, now_dt, strict=False))
     checks.append(check_vault(settings))
@@ -219,9 +257,12 @@ def run_health(
     settings: Settings,
     db: Database,
     now: datetime | None = None,
+    *,
+    modules: LoadedModules | None = None,
 ) -> list[Check]:
-    """Fast checks for container healthcheck: DB, schema, fresh heartbeat, vault."""
+    """Fast checks for container healthcheck: DB, schemas, fresh heartbeat, vault."""
     now_dt = now if now is not None else now_utc()
+    loaded = modules if modules is not None else LoadedModules()
     checks: list[Check] = []
     db_check = check_database(db)
     checks.append(db_check)
@@ -229,6 +270,7 @@ def run_health(
         schema_check = check_schema(db, settings.migrations_dir / "core")
         checks.append(schema_check)
         if schema_check.status == "ok":
+            checks.extend(check_module_schemas(db, loaded))
             checks.append(check_heartbeat(settings, db, now_dt, strict=True))
     checks.append(check_vault(settings))
     return checks

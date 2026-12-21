@@ -5,7 +5,7 @@ from __future__ import annotations
 import builtins
 import json
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, cast
@@ -236,3 +236,24 @@ class SchedulesRepo:
                 (format_utc(next_run_at), format_utc(now), schedule_id),
             )
             return cursor.rowcount == 1
+
+    def disable_orphan_modules(self, enabled_modules: Sequence[str], *, now: datetime) -> int:
+        """Disable schedules owned by modules that are no longer enabled."""
+        now_s = format_utc(now)
+        enabled_owners = [f"module:{name}" for name in enabled_modules]
+        with self._db.write() as conn:
+            if enabled_owners:
+                placeholders = ", ".join("?" for _ in enabled_owners)
+                cursor = conn.execute(
+                    "UPDATE schedules SET enabled = 0, updated_at = ? "
+                    "WHERE enabled = 1 AND owner LIKE 'module:%' "
+                    f"AND owner NOT IN ({placeholders})",
+                    (now_s, *enabled_owners),
+                )
+            else:
+                cursor = conn.execute(
+                    "UPDATE schedules SET enabled = 0, updated_at = ? "
+                    "WHERE enabled = 1 AND owner LIKE 'module:%'",
+                    (now_s,),
+                )
+            return int(cursor.rowcount)

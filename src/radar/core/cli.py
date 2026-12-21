@@ -32,6 +32,7 @@ from radar.core.errors import (
 from radar.core.logging import configure_logging
 from radar.core.maintenance import backup_database
 from radar.core.migrations import applied_versions, apply_pending, discover_migrations
+from radar.core.modules import LoadedModules, ModuleLoader
 from radar.core.repositories.jobs import JOB_STATUSES, JobRow, JobsRepo, JobStatus
 from radar.core.repositories.kv import KvRepo
 from radar.core.repositories.schedules import ScheduleRow, SchedulesRepo
@@ -82,29 +83,33 @@ def _load_settings(ctx: typer.Context) -> Settings:
     return settings
 
 
-def _ready_db(settings: Settings) -> Database:
+def _ready_db(settings: Settings, modules: LoadedModules | None = None) -> Database:
     db = Database(settings.resolved_db_path)
     try:
-        ensure_schema_ready(settings, db)
+        ensure_schema_ready(settings, db, modules)
     except ConfigError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(code=1) from exc
     return db
 
 
-def _db_status_payload(settings: Settings) -> dict[str, object]:
-    db = Database(settings.resolved_db_path)
-    migrations = discover_migrations(settings.migrations_dir / "core", "core")
+def _scope_status(
+    db: Database,
+    migrations_dir: Path,
+    scope: str,
+    *,
+    exists: bool,
+) -> dict[str, object]:
+    migrations = discover_migrations(migrations_dir, scope)
     known = [migration.version for migration in migrations]
-    if not db.path.is_file():
+    if not exists:
         return {
-            "database": str(db.path),
-            "exists": False,
             "applied": [],
             "pending": known,
+            "unknown": [],
             "current": False,
         }
-    applied = applied_versions(db, "core")
+    applied = applied_versions(db, scope)
     applied_list = [
         {"version": version, "applied_at": applied_at}
         for version, applied_at in sorted(applied.items())
@@ -112,12 +117,33 @@ def _db_status_payload(settings: Settings) -> dict[str, object]:
     pending = sorted(set(known) - set(applied))
     unknown = sorted(set(applied) - set(known))
     return {
-        "database": str(db.path),
-        "exists": True,
         "applied": applied_list,
         "pending": pending,
         "unknown": unknown,
         "current": not pending and not unknown,
+    }
+
+
+def _db_status_payload(settings: Settings, modules: LoadedModules) -> dict[str, object]:
+    db = Database(settings.resolved_db_path)
+    exists = db.path.is_file()
+    core_status = _scope_status(db, settings.migrations_dir / "core", "core", exists=exists)
+    module_status: dict[str, object] = {}
+    for name, migrations_dir in modules.migrations():
+        module_status[name] = _scope_status(
+            db,
+            migrations_dir,
+            f"module:{name}",
+            exists=exists,
+        )
+    return {
+        "database": str(db.path),
+        "exists": exists,
+        "applied": core_status["applied"],
+        "pending": core_status["pending"],
+        "unknown": core_status["unknown"],
+        "current": core_status["current"],
+        "modules": module_status,
     }
 
 
@@ -156,8 +182,15 @@ def _source_line(source: SourceRow) -> str:
     )
 
 
-def register_core_commands(app: typer.Typer) -> None:
+def register_core_commands(app: typer.Typer, *, module_loader: ModuleLoader) -> None:
     """Attach core commands and command groups to the root Typer app."""
+
+    def _modules_for(settings: Settings) -> LoadedModules:
+        try:
+            return module_loader(settings)
+        except ConfigError as exc:
+            typer.echo(f"Modules configuration error: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
 
     @app.callback()
     def core_callback(
@@ -206,10 +239,13 @@ def register_core_commands(app: typer.Typer) -> None:
     def db_upgrade(ctx: typer.Context) -> None:
         """Apply pending SQL migrations."""
         settings = _load_settings(ctx)
+        modules = _modules_for(settings)
         try:
             settings.ensure_data_dirs()
             db = Database(settings.resolved_db_path)
             applied = apply_pending(db, settings.migrations_dir / "core", scope="core")
+            for name, migrations_dir in modules.migrations():
+                applied.extend(apply_pending(db, migrations_dir, scope=f"module:{name}"))
         except (OSError, DatabaseError, MigrationError) as exc:
             typer.echo(f"Migration failed: {exc}", err=True)
             raise typer.Exit(code=1) from exc
@@ -227,8 +263,9 @@ def register_core_commands(app: typer.Typer) -> None:
     ) -> None:
         """Show applied and pending migrations."""
         settings = _load_settings(ctx)
+        modules = _modules_for(settings)
         try:
-            payload = _db_status_payload(settings)
+            payload = _db_status_payload(settings, modules)
         except (DatabaseError, MigrationError) as exc:
             typer.echo(f"Cannot read database status: {exc}", err=True)
             raise typer.Exit(code=1) from exc
@@ -245,6 +282,17 @@ def register_core_commands(app: typer.Typer) -> None:
         if "unknown" in payload and payload["unknown"]:
             typer.echo(f"unknown applied: {payload['unknown']}")
         typer.echo(f"current: {payload['current']}")
+        modules_payload = payload.get("modules")
+        if isinstance(modules_payload, dict):
+            for name, info in modules_payload.items():
+                if not isinstance(info, dict):
+                    continue
+                mod_applied = info.get("applied")
+                mod_count = len(mod_applied) if isinstance(mod_applied, list) else 0
+                typer.echo(
+                    f"module {name}: applied={mod_count} "
+                    f"pending={info.get('pending')} current={info.get('current')}"
+                )
 
     # ---------- doctor / health / serve ----------
 
@@ -255,7 +303,12 @@ def register_core_commands(app: typer.Typer) -> None:
     ) -> None:
         """Run full diagnostics: database, WAL, schema, jobs, heartbeat, vault, disk."""
         settings = _load_settings(ctx)
-        checks = run_doctor(settings, Database(settings.resolved_db_path))
+        modules = _modules_for(settings)
+        checks = run_doctor(
+            settings,
+            Database(settings.resolved_db_path),
+            modules=modules,
+        )
         if json_output:
             typer.echo(
                 json.dumps(
@@ -273,7 +326,12 @@ def register_core_commands(app: typer.Typer) -> None:
     def health(ctx: typer.Context) -> None:
         """Fast health check for container healthcheck."""
         settings = _load_settings(ctx)
-        checks = run_health(settings, Database(settings.resolved_db_path))
+        modules = _modules_for(settings)
+        checks = run_health(
+            settings,
+            Database(settings.resolved_db_path),
+            modules=modules,
+        )
         typer.echo(format_checks(checks))
         if has_failures(checks):
             raise typer.Exit(code=1)
@@ -282,9 +340,10 @@ def register_core_commands(app: typer.Typer) -> None:
     def serve_command(ctx: typer.Context) -> None:
         """Run scheduler and worker pool until SIGINT/SIGTERM."""
         settings = _load_settings(ctx)
+        modules = _modules_for(settings)
         configure_logging(settings.log_level)
         try:
-            run_serve(settings)
+            run_serve(settings, modules=modules)
         except (ConfigError, DatabaseError, MigrationError, OSError) as exc:
             typer.echo(f"Cannot start serve: {exc}", err=True)
             raise typer.Exit(code=1) from exc
@@ -383,10 +442,11 @@ def register_core_commands(app: typer.Typer) -> None:
     ) -> None:
         """Enqueue a job immediately using registered handler metadata."""
         settings = _load_settings(ctx)
-        db = _ready_db(settings)
+        modules = _modules_for(settings)
+        db = _ready_db(settings, modules)
         try:
-            registry = build_registry()
-        except ValueError as exc:
+            registry = build_registry(modules)
+        except (ConfigError, ValueError) as exc:
             typer.echo(f"Cannot build handler registry: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         spec = registry.get(type_name)
@@ -518,14 +578,15 @@ def register_core_commands(app: typer.Typer) -> None:
     ) -> None:
         """Enqueue a scheduled job immediately without changing its next_run_at."""
         settings = _load_settings(ctx)
-        db = _ready_db(settings)
+        modules = _modules_for(settings)
+        db = _ready_db(settings, modules)
         schedule = SchedulesRepo(db).get(schedule_id)
         if schedule is None:
             typer.echo(f"Schedule not found: {schedule_id}", err=True)
             raise typer.Exit(code=1)
         try:
-            registry = build_registry()
-        except ValueError as exc:
+            registry = build_registry(modules)
+        except (ConfigError, ValueError) as exc:
             typer.echo(f"Cannot build handler registry: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         spec = registry.get(schedule.job_type)

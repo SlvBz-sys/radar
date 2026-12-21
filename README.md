@@ -9,10 +9,11 @@
 
 ## Статус
 
-Реализованы **M1–M5**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub,
+Реализованы **M1–M6**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub,
 formatter с write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка,
-очистка журнала) и Docker-упаковка. Проектирование core завершено; Docker-сборка и smoke
-на VM выполняются на стороне сервера (локально Docker не установлен).
+очистка журнала), Docker-упаковка и **каркас модулей** (`Module`, загрузчик, миграции,
+шаблоны и расписания модулей). Бизнес-модули (`processing`, `brief`, `stack`, `deep`,
+`samari`) подключаются отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -82,6 +83,20 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 
 Ручной запуск: `radar backup` или `radar jobs enqueue core.status_note` (при работающем `serve`).
 
+## Модули
+
+Модуль — пакет `src/radar/modules/<name>/` с функцией `build(config) -> Module`:
+
+- `migrations_dir` — SQL-миграции `NNNN_name.sql`, применяются со scope `module:<name>`
+  при `radar db upgrade` / старте контейнера;
+- `handlers` — `HandlerSpec` (тип задачи, payload-модель, обработчик);
+- `schedules` — `ScheduleSpec` с id, начинающимся с `<name>.`;
+- `templates_dir` — Jinja2-шаблоны, доступные formatter'у в namespace `<name>:…`.
+
+Подключение — только через `config/modules.yaml`: имя в `enabled` и секция `config.<name>`
+(валидируется самим модулем). При выключении модуля его расписания отключаются, а
+queued-задачи с незарегистрированным типом переводятся в `cancelled` при старте `serve`.
+
 ## Docker и VM
 
 ```bash
@@ -112,6 +127,7 @@ docker compose logs -f radar
 - `RADAR_VAULT_ROOT` — папка `Radar/` внутри Obsidian vault (по умолчанию `/vault`);
 - `RADAR_MIGRATIONS_DIR` — каталог SQL-миграций (по умолчанию `migrations`);
 - `RADAR_SOURCES_FILE` — путь к реестру источников (по умолчанию `config/sources.yaml`);
+- `RADAR_MODULES_FILE` — путь к конфигу модулей (по умолчанию `config/modules.yaml`);
 - `RADAR_TIMEZONE` — таймзона cron и рендера (по умолчанию `Europe/Moscow`);
 - `RADAR_LOG_LEVEL` — `DEBUG/INFO/WARNING/ERROR`;
 - лимиты HTTP, тик планировщика, ретенция задач, бэкапы, `RADAR_CONCURRENCY__*` — см. `Core.md`.
@@ -125,10 +141,13 @@ config/                 примеры sources.yaml и modules.yaml
 migrations/core/        0001_core_init.sql — схема БД
 scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
+src/radar/bootstrap.py  загрузчик включённых модулей из config/modules.yaml
+src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки
   config.py  db.py  migrations.py  logging.py  clock.py  timeutil.py
+  modules.py            LoadedModules: валидация и объединение модулей без их импорта
   collect/              sources.yaml schema, HTTP-клиент, RSS/GitHub адаптеры, sync, fetch_source
   jobs/                 registry, context, asyncio WorkerPool
   scheduler/            cron/interval math, SchedulerLoop, seeding

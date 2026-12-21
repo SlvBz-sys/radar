@@ -446,6 +446,27 @@ class JobsRepo:
             )
             return cursor.rowcount == 1
 
+    def cancel_unknown_types(self, known_types: Sequence[str], *, now: datetime) -> int:
+        """Cancel queued jobs whose handler type is no longer registered."""
+        now_s = format_utc(now)
+        reason = "handler not registered"
+        with self._db.write() as conn:
+            if known_types:
+                placeholders = ", ".join("?" for _ in known_types)
+                cursor = conn.execute(
+                    "UPDATE jobs SET status = 'cancelled', cancel_reason = ?, "
+                    "finished_at = ?, progress_json = NULL "
+                    f"WHERE status = 'queued' AND type NOT IN ({placeholders})",
+                    (reason, now_s, *known_types),
+                )
+            else:
+                cursor = conn.execute(
+                    "UPDATE jobs SET status = 'cancelled', cancel_reason = ?, "
+                    "finished_at = ?, progress_json = NULL WHERE status = 'queued'",
+                    (reason, now_s),
+                )
+            return int(cursor.rowcount)
+
     def purge_finished(self, *, statuses: Sequence[JobStatus], before: datetime) -> int:
         """Delete finished journal jobs in the given terminal statuses older than ``before``."""
         if not statuses:

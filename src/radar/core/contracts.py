@@ -11,6 +11,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -42,6 +43,7 @@ __all__ = [
     "HttpResponse",
     "JobCancelled",
     "JobContext",
+    "Module",
     "PermanentJobError",
     "RawEntry",
     "RetryLaterJobError",
@@ -268,3 +270,30 @@ class ScheduleSpec:
             raise ValueError("grace_seconds must be non-negative")
         if self.misfire_policy not in ("coalesce", "skip"):
             raise ValueError(f"Invalid misfire_policy: {self.misfire_policy!r}")
+
+
+MODULE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+@dataclass(frozen=True, slots=True)
+class Module:
+    """A loaded Radar module: its migrations, handlers, schedules and templates.
+
+    Module packages live under ``radar.modules.<name>`` and expose
+    ``build(config: Mapping[str, Any]) -> Module``. Core never imports them directly.
+    """
+
+    name: str
+    api_version: int = CORE_API_VERSION
+    migrations_dir: Path | None = None
+    handlers: tuple[HandlerSpec, ...] = ()
+    schedules: tuple[ScheduleSpec, ...] = ()
+    templates_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        if MODULE_NAME_RE.fullmatch(self.name) is None:
+            raise ValueError(f"Invalid module name: {self.name!r}")
+        if self.name == "core":
+            raise ValueError("Module name 'core' is reserved")
+        if self.api_version < 1:
+            raise ValueError("api_version must be >= 1")

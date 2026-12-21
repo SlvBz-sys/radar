@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     )
 
     sources_file: Path = Path("config/sources.yaml")
+    modules_file: Path = Path("config/modules.yaml")
 
     data_dir: Path = Path("/data")
     db_path: Path | None = None
@@ -132,6 +133,8 @@ class ModulesFile(BaseModel):
         for name in value:
             if ID_RE.fullmatch(name) is None:
                 raise ValueError(f"Invalid module name: {name!r}")
+            if name == "core":
+                raise ValueError("Module name 'core' is reserved")
             if name in seen:
                 raise ValueError(f"Duplicate module name: {name!r}")
             seen.add(name)

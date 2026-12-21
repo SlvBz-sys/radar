@@ -12,62 +12,87 @@ from radar.core.collect.http import AsyncHttpClient
 from radar.core.collect.registry import build_default_adapters
 from radar.core.config import Settings
 from radar.core.db import Database
-from radar.core.doctor import check_database, check_schema
+from radar.core.doctor import check_database, check_module_schemas, check_schema
 from radar.core.errors import ConfigError
 from radar.core.jobs.registry import HandlerRegistry
 from radar.core.jobs.worker import WorkerPool
 from radar.core.maintenance import build_core_schedules, build_maintenance_handlers
+from radar.core.modules import LoadedModules
+from radar.core.repositories.jobs import JobsRepo
+from radar.core.repositories.schedules import SchedulesRepo
 from radar.core.scheduler.loop import SchedulerLoop
 from radar.core.scheduler.seeding import seed_schedules
 from radar.core.vault.formatter import VaultFormatter
 
 
-def build_registry() -> HandlerRegistry:
-    """Create the registry with built-in core handlers (modules will add theirs later)."""
+def build_registry(modules: LoadedModules | None = None) -> HandlerRegistry:
+    """Create the registry with built-in core handlers plus enabled module handlers."""
+    loaded = modules if modules is not None else LoadedModules()
     registry = HandlerRegistry()
     for spec in build_builtin_handlers():
         registry.register(spec)
     registry.register(build_fetch_source_handler(build_default_adapters()))
     for spec in build_maintenance_handlers():
         registry.register(spec)
+    for spec in loaded.handlers():
+        try:
+            registry.register(spec)
+        except ValueError as exc:
+            raise ConfigError(f"Cannot register module handler: {exc}") from exc
     return registry
 
 
-def ensure_schema_ready(settings: Settings, db: Database) -> None:
-    """Raise ConfigError unless the database exists and the core schema is current."""
+def ensure_schema_ready(
+    settings: Settings,
+    db: Database,
+    modules: LoadedModules | None = None,
+) -> None:
+    """Raise ConfigError unless the database and all enabled module schemas are current."""
+    loaded = modules if modules is not None else LoadedModules()
     db_check = check_database(db)
     if db_check.status == "error":
         raise ConfigError(db_check.detail)
     schema_check = check_schema(db, settings.migrations_dir / "core")
     if schema_check.status == "error":
         raise ConfigError(schema_check.detail)
+    for module_check in check_module_schemas(db, loaded):
+        if module_check.status == "error":
+            raise ConfigError(f"{module_check.name}: {module_check.detail}")
 
 
 async def serve_async(
     settings: Settings,
-    *,
     stop_event: asyncio.Event | None = None,
+    modules: LoadedModules | None = None,
 ) -> None:
     """Run scheduler and worker concurrently until stop_event is set.
 
     If either service fails, the other is asked to stop gracefully and the first error is
     re-raised after cleanup.
     """
+    loaded = modules if modules is not None else LoadedModules()
     settings.ensure_data_dirs()
     db = Database(settings.resolved_db_path)
-    ensure_schema_ready(settings, db)
+    ensure_schema_ready(settings, db, loaded)
 
     clock = SystemClock(settings.timezone)
-    registry = build_registry()
+    registry = build_registry(loaded)
     stop = stop_event if stop_event is not None else asyncio.Event()
     http = AsyncHttpClient(settings)
-    vault = VaultFormatter(settings, db)
+    vault = VaultFormatter(settings, db, extra_template_dirs=loaded.template_dirs())
 
     seed_schedules(
         db,
-        [("core", spec) for spec in build_core_schedules(settings.timezone)],
+        [("core", spec) for spec in build_core_schedules(settings.timezone)]
+        + list(loaded.schedules()),
         clock.now(),
     )
+    cleanup_at = clock.now()
+    JobsRepo(db).cancel_unknown_types(
+        [spec.type for spec in registry.all()],
+        now=cleanup_at,
+    )
+    SchedulesRepo(db).disable_orphan_modules(loaded.names(), now=cleanup_at)
 
     scheduler = SchedulerLoop(
         db=db,
@@ -125,7 +150,7 @@ async def serve_async(
         await http.aclose()
 
 
-def serve(settings: Settings) -> None:
+def serve(settings: Settings, *, modules: LoadedModules | None = None) -> None:
     """Blocking entry point for ``radar serve`` with SIGINT/SIGTERM handling."""
 
     async def _main() -> None:
@@ -139,7 +164,7 @@ def serve(settings: Settings) -> None:
             except NotImplementedError, RuntimeError:
                 pass
         try:
-            await serve_async(settings, stop_event=stop)
+            await serve_async(settings, stop_event=stop, modules=modules)
         finally:
             for sig in installed:
                 loop.remove_signal_handler(sig)

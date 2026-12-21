@@ -1,3 +1,5 @@
+# Модули Radar. Добавляйте имена пакетов radar.modules.<name> в enabled,
+# а их настройки — в config.<name>. Подробности: README.md, раздел «Модули».
 version: 1
 enabled: []
 config: {}
