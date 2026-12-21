@@ -42,5 +42,11 @@ config:
     eol_page_base: https://endoflife.date
     eol_warning_days: 90
     max_alerts_per_item: 8
-    stack_files: [_stack-homelab.md, _stack-devops.md, _stack-windows.md]
+    stack_files:
+      [
+        _stack-homelab.md,
+        _stack-devops.md,
+        _stack-windows.md,
+        _stack-ai.md,
+      ]
     status_note: true

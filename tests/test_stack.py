@@ -205,6 +205,7 @@ def test_stack_config_validation_and_module_contract() -> None:
         "_stack-homelab.md",
         "_stack-devops.md",
         "_stack-windows.md",
+        "_stack-ai.md",
     ]
 
     for bad in (
@@ -250,6 +251,10 @@ def test_catalog_resolve_and_eol_mapping(catalog: Catalog) -> None:
     windows = catalog.resolve("Windows Server 2025", ())
     assert windows is not None and windows.key == "windows-server"
     assert catalog.resolve("My storage", ("truenas",)).key == "truenas"  # type: ignore[union-attr]
+    cachy = catalog.resolve("CachyOS", ())
+    assert cachy is not None and cachy.key == "cachyos"
+    deepseek = catalog.resolve("DeepSeek API", ())
+    assert deepseek is not None and deepseek.key == "deepseek"
     assert catalog.resolve("Unknown custom thing", ()) is None
     assert "ollama" in catalog.by_source_id["github-ollama"]
 
@@ -384,6 +389,18 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
             ]
         },
     )
+    _write_stack_file(
+        settings,
+        "_stack-ai.md",
+        {
+            "items": [
+                {
+                    "name": "DeepSeek API",
+                    "track": ["releases", "pricing", "deprecations"],
+                }
+            ]
+        },
+    )
     proxmox_release = _add_raw(
         stack_db,
         source_id="proxmox-forum",
@@ -438,6 +455,15 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
         url="https://ubuntu.com/security/notices/USN-7000-1",
         published_at=T0 - timedelta(hours=6),
     )
+    deepseek_pricing = _add_raw(
+        stack_db,
+        source_id="src",
+        external_id="deepseek-pricing",
+        title="DeepSeek API pricing update",
+        summary="DeepSeek cuts prices per million tokens and updates rate limits.",
+        url="https://example.com/deepseek-pricing",
+        published_at=T0 - timedelta(hours=2),
+    )
     old_release = _add_raw(
         stack_db,
         source_id="proxmox-forum",
@@ -457,6 +483,7 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
         "homelab:proxmox-ve",
         "homelab:docker-compose",
         "devops:ubuntu",
+        "ai:deepseek-api",
     }
     summary = repo.load_summary()
     alerts = summary.alerts
@@ -494,6 +521,14 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
         a.kind == "patch" and a.severity == "act" and a.raw_item_id == ubuntu_patch
         for a in ubuntu_alerts
     )
+    ai_alerts = [a for a in alerts if a.item_key == "ai:deepseek-api"]
+    assert any(
+        a.kind == "release"
+        and a.severity == "plan"
+        and a.reason == "изменение цен или лимитов API"
+        and a.raw_item_id == deepseek_pricing
+        for a in ai_alerts
+    )
     assert not any(a.raw_item_id == old_release for a in alerts)
     assert summary.severity_counts.get("act", 0) >= 3
     assert summary.severity_counts.get("plan", 0) >= 2
@@ -502,7 +537,7 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
     assert note.is_file()
     text = note.read_text(encoding="utf-8")
     assert text.startswith("---\ntype: radar-stack\ngenerator: stack\nowner: module:stack\n")
-    assert "- inventory items: 3" in text
+    assert "- inventory items: 4" in text
     assert "## Inventory" in text
     assert "- **Proxmox VE** — версия 8.4" in text
     assert "## Alerts" in text
@@ -540,6 +575,7 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
         "homelab:proxmox-ve",
         "homelab:docker-compose",
         "devops:ubuntu",
+        "ai:deepseek-api",
     }
     status2 = note.read_text(encoding="utf-8")
     assert "## Note errors" in status2

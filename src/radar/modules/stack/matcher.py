@@ -113,6 +113,29 @@ RELEASE_TERMS = tuple(
         "ga",
     )
 )
+PRICING_TERMS = tuple(
+    phrase_tokens(term)
+    for term in (
+        "pricing",
+        "price",
+        "prices",
+        "price change",
+        "price changes",
+        "price cut",
+        "price cuts",
+        "price drop",
+        "price drops",
+        "token pricing",
+        "api pricing",
+        "per million tokens",
+        "billing",
+        "rate limit",
+        "rate limits",
+        "usage limits",
+        "cost",
+        "costs",
+    )
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +239,10 @@ def _classify_candidate(
         kind = "deprecation"
         severity = "act"
         reason = "ломающее изменение или deprecation"
+    elif "pricing" in item.track and contains_phrases(tokens, PRICING_TERMS, ngrams):
+        kind = "release"
+        severity = "plan"
+        reason = "изменение цен или лимитов API"
     elif "releases" in item.track:
         release_signal = candidate.adapter == "github_releases" or contains_phrases(
             tokens, RELEASE_TERMS, ngrams
@@ -271,7 +298,14 @@ def build_stack_alerts(
     matchers = build_matchers(inventory, catalog)
     if not matchers:
         return []
-    all_terms = PATCH_TERMS + REGRESSION_TERMS + DEPRECATION_TERMS + EOL_TERMS + RELEASE_TERMS
+    all_terms = (
+        PATCH_TERMS
+        + REGRESSION_TERMS
+        + DEPRECATION_TERMS
+        + EOL_TERMS
+        + RELEASE_TERMS
+        + PRICING_TERMS
+    )
     max_phrase_len = max(
         max(
             (len(tokens) for matcher in matchers for tokens in matcher.phrases),

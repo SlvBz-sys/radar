@@ -9,14 +9,14 @@
 
 ## Статус
 
-Реализованы **Core (M1–M6)**, модули **`processing` (M7)**, **`stack` (M9)** и **`brief`
-(M8)**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с
+Реализованы **Core (M1–M6)**, модули **`processing` (M7)**, **`brief` (M8)** и **`stack`
+(M9)**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с
 write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка
 журнала), Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания
 модулей), детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности,
-версии и тренды), «Мой стек» с релизами/EOL/регрессиями/патчами и ежедневный утренний
-брифинг в Obsidian без ИИ. Следующие бизнес-модули (`deep`, `samari`, `feedback`)
-подключаются отдельно через `config/modules.yaml`.
+версии и тренды), ежедневный утренний брифинг в Obsidian без ИИ и «Мой стек» с
+релизами/EOL/регрессиями/патчами/ценами API. Следующие бизнес-модули (`deep`, `samari`,
+`feedback`) подключаются отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -180,9 +180,10 @@ write-once `create_note`. Повторный запуск в тот же ден�
 ### `stack` — «Мой стек»
 
 Модуль читает пользовательские заметки `Radar/_stack-homelab.md`,
-`Radar/_stack-devops.md`, `Radar/_stack-windows.md` (YAML-блок ```` ```yaml ```` с `contour`
-и `items`), сопоставляет позиции с recent `raw_items` и (опционально) с API
-`endoflife.date`, и формирует алерты. Заметки пользователя никогда не изменяются.
+`Radar/_stack-devops.md`, `Radar/_stack-windows.md`, `Radar/_stack-ai.md` (YAML-блок
+```` ```yaml ```` с `contour` и `items`), сопоставляет позиции с recent `raw_items` и
+(опционально) с API `endoflife.date`, и формирует алерты. Заметки пользователя никогда не
+изменяются.
 
 Пример `_stack-homelab.md`:
 
@@ -199,18 +200,19 @@ items:
 ```
 ````
 
-Отслеживается: новые релизы (`plan`), регрессии/проблемы (`act`), ломающие изменения и
-deprecation (`act`), окончание поддержки и патчи/обновления безопасности (`act`).
-Патчи сопоставляются с любым item из инвентаря. Результат — таблицы `mod_stack_*`, вьюхи
-`stack_alerts_v1` / `stack_patches_v1` и машинная заметка `_machine/stack.md`.
+Отслеживается: новые релизы (`plan`), изменения цен и лимитов API (`plan`, трек `pricing`),
+регрессии/проблемы (`act`), ломающие изменения и deprecation (`act`), окончание поддержки и
+патчи/обновления безопасности (`act`). Патчи сопоставляются с любым item из инвентаря.
+Результат — таблицы `mod_stack_*`, вьюхи `stack_alerts_v1` / `stack_patches_v1` и машинная
+заметка `_machine/stack.md`.
 При наличии заполненного инвентаря `brief` использует его для блоков
 **🔴 Требует действия (ваш стек)**, **🟡 Запланировать (ваш стек)** и строки патчей;
 если инвентарь пуст/не создан, брифинг работает как раньше.
 
 Параметры `config.stack`: `interval_seconds` (1800), `timezone`, `lookback_hours` (168),
 `eol_enabled` (true), `eol_api_base` (`https://endoflife.date/api`), `eol_page_base`,
-`eol_warning_days` (90), `max_alerts_per_item` (8), `stack_files`, `status_note`.
-Ручной запуск: `radar jobs enqueue stack.update`.
+`eol_warning_days` (90), `max_alerts_per_item` (8), `stack_files` (четыре файла, включая
+`_stack-ai.md`), `status_note`. Ручной запуск: `radar jobs enqueue stack.update`.
 
 ## Docker и VM
 

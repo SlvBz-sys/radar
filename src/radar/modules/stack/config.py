@@ -16,6 +16,7 @@ DEFAULT_STACK_FILES = (
     "_stack-homelab.md",
     "_stack-devops.md",
     "_stack-windows.md",
+    "_stack-ai.md",
 )
 
 

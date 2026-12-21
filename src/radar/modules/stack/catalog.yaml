@@ -46,6 +46,11 @@ products:
     eol_product: arch-linux
     source_ids: [arch-news]
 
+  - key: cachyos
+    name: CachyOS
+    aliases: [cachyos, cachy os]
+    eol_product: null
+
   - key: nixos
     name: NixOS
     aliases: [nixos]
