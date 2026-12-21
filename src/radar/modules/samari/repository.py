@@ -79,7 +79,7 @@ class SamariRepo:
             rows = conn.execute(
                 "SELECT concept_id, domain, title, prereqs_json, difficulty, state, "
                 "needs_review, last_lesson_at FROM mod_samari_concepts "
-                "ORDER BY concept_id"
+                "ORDER BY rowid ASC"
             ).fetchall()
         return [
             ConceptRow(

@@ -80,7 +80,7 @@ def _read_minutes(content: LessonContent) -> int:
             content.connections,
         )
     )
-    return max(5, min(15, round(words / 120)))
+    return max(8, min(15, round(words / 120)))
 
 
 def _note_error(errors: list[str], message: str) -> None:
