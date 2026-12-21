@@ -10,7 +10,7 @@
 ## Статус
 
 Реализованы **Core (M1–M6)** и модули **`processing` (M7)**, **`brief` (M8)**, **`stack`
-(M9)**, **`feedback` (M10)**, **`deep` (M11)**, а также опциональный **AI-слой** для
+(M9)**, **`feedback` (M10)**, **`deep` (M11)**, **`samari` (M12)**, а также опциональный **AI-слой** для
 перевода брифинга и глубоких исследований:
 каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once
 заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала),
@@ -23,8 +23,8 @@ Docker-упаковка, каркас модулей (миграции, обра
 на русский работает через **OpenCode Go API** при наличии `OPENCODE_API_KEY` и откатывается
 на оригинал при его отсутствии. Модуль `deep` строит доказательные deep-брифинги по
 команде `!deep` в `inbox.md`, чекбоксу `🔍 разобрать` или тегу `#deep` на пункте дневного
-брифинга. Следующий
-бизнес-модуль (`samari`) подключается отдельно через `config/modules.yaml`.
+брифинга. Модуль `samari` ведёт ежедневный учебный трек Linux: уроки по карте знаний,
+лабораторные по субботам, итоги по воскресеньям и реакции чекбоксами.
 
 ## Быстрый старт
 
@@ -98,6 +98,10 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` и `stack_*_v1` (write-once, без ИИ), журналирует пункты в `mod_brief_items` |
 | `brief.weekly` (модуль) | воскресенье 07:00 (`weekly_cron`) | создаёт `Radar/reviews/YYYY-Www.md` — недельный обзор тем, стека и обратной связи (write-once) |
 | `feedback.scan` (модуль) | каждые 15 минут (`interval_seconds`) | читает чекбоксы `👍/🔇/👀` (и старые теги `#radar/*`) из заметок брифинга и пересчитывает веса тем/источников; `_machine/feedback.md` |
+| `samari.lesson` (модуль) | Пн–Пт 08:30 MSK (`lesson_cron`) | урок по одному концепту из карты знаний → `samari/YYYY-MM-DD-<slug>.md` (write-once) |
+| `samari.lab` (модуль) | Сб 10:00 MSK (`lab_cron`) | лабораторная по концептам недели → `samari/lab-YYYY-Www.md` |
+| `samari.review` (модуль) | Вс 10:00 MSK (`review_cron`) | итог недели → `samari/week-YYYY-Www.md` |
+| `samari.scan` (модуль) | каждые 15 минут (`scan_interval_seconds`) | читает чекбоксы реакций под уроками, пересчитывает состояния концептов, `samari/index.md` и `_machine/samari.md` |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -253,6 +257,40 @@ limiter выключен, Valkey/Redis не требуется).
 `max_evidence_chars` (900), `max_plan_queries` (5), `status_note` (true). Ручной запуск:
 `radar jobs enqueue deep.watch`; повторный запуск готовой заявки безопасен.
 
+### `samari` — уроки Linux-администрирования
+
+Модуль `samari` ведёт учебный трек по `src/radar/modules/samari/knowledge.yaml`
+(15 доменов, 150 концептов с пререквизитами). Заметки в vault (write-once):
+
+- `samari/YYYY-MM-DD-<slug>.md` — урок Пн–Пт 08:30 MSK: зачем знать, суть, ментальная
+  модель, команды и разбор вывода, частые ошибки, самопроверка, мини-практика, связи и
+  первоисточники; в конце — чекбоксы реакций;
+- `samari/lab-YYYY-Www.md` — лабораторная Сб 10:00 MSK (чек-лист с чекбоксами,
+  предупреждение выполнять только на учебной VM `linux-lab` или одноразовом контейнере);
+- `samari/week-YYYY-Www.md` — итог недели Вс 10:00 MSK (уроки, реакции, освоенные и
+  требующие повтора концепты, следующие темы);
+- `samari/index.md` — машинный индекс прогресса по доменам;
+- `_machine/samari.md` — статус, последние уроки, ошибки.
+
+Таблицы: `mod_samari_concepts` (`state: unknown/read/known`, `needs_review`,
+`last_lesson_at`), `mod_samari_lessons` (`kind: lesson/lab/review`),
+`mod_samari_reactions`. Селектор выбирает «фронтир» (пререквизиты `read`/`known`),
+приоритет у `needs_review`, балансирует домены и исключает недавние концепты на 5 дней.
+Писатель — `deepseek-v4-pro` (JSON), источники — SearXNG и архив; лимит на урок
+`request_budget_usd` (0.25), общие дневной/месячный бюджеты сохраняются.
+
+Реакции чекбоксами под уроком (`samari.scan` каждые 15 минут):
+
+- `[x] 🟢 уже знаю` → `known`; `[x] 🆕 новое` → `read`;
+- `[x] 🔥 сложно` → `needs_review=1`; `[x] 🙂 легко` → `known`;
+- снятый чекбокс убирает реакцию; Radar заметки не переписывает.
+
+Параметры `config.samari`: `timezone`, `lesson_cron` (`"30 8 * * 1-5"`),
+`lab_cron` (`"0 10 * * 6"`), `review_cron` (`"0 10 * * 0"`), `scan_interval_seconds` (900),
+`lessons_dir` (`samari`), `web_search_enabled` (true), `max_search_queries` (1),
+`max_sources` (5), `max_archive_items` (3), `request_budget_usd` (0.25), `status_note` (true).
+Ручной запуск: `radar jobs enqueue samari.lesson` (и `.lab`, `.review`, `.scan`).
+
 ### `feedback` — реакции и веса
 
 Модуль читает ваши заметки **только на чтение** (файлы не изменяются). Под каждым
@@ -368,6 +406,7 @@ src/radar/modules/ai/    shell-модуль миграций AI-таблиц (mo
 src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md
 src/radar/modules/stack/  M9: _stack-*.md inventory, matching, EOL client, alerts/status
 src/radar/modules/feedback/ M10: #radar/* reactions parser, hit-rate weights, status note
+src/radar/modules/samari/  M12: knowledge map, daily Linux lessons, labs, weekly review and reactions
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки

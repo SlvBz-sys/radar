@@ -1,0 +1,1608 @@
+version: 1
+domains:
+- id: boot
+  title: Загрузка Linux
+- id: processes
+  title: Процессы и сигналы
+- id: permissions
+  title: Права доступа
+- id: packages
+  title: Пакеты и репозитории
+- id: systemd
+  title: systemd и сервисы
+- id: memory
+  title: Память и page cache
+- id: storage
+  title: Диски, ФС и LVM
+- id: network
+  title: Сеть
+- id: logs
+  title: Логи и мониторинг
+- id: automation
+  title: Bash, cron и автоматизация
+- id: texttools
+  title: 'Текст в CLI: grep, sed, awk, jq'
+- id: virtualization
+  title: KVM, LXC и Proxmox
+- id: containers
+  title: Docker, Podman и контейнеры
+- id: performance
+  title: Производительность
+- id: troubleshooting
+  title: Troubleshooting и бэкапы
+concepts:
+- id: boot-linux-architecture
+  domain: boot
+  title: 'Из чего состоит Linux: ядро, userspace и дерево каталогов'
+  prereqs: []
+  keywords:
+  - linux
+  - ядро
+  - userspace
+  - fhs
+  difficulty: 1
+- id: boot-grub
+  domain: boot
+  title: 'Загрузчик GRUB: меню и параметры ядра'
+  prereqs:
+  - boot-linux-architecture
+  keywords:
+  - grub
+  - grub2
+  - cmdline
+  difficulty: 2
+- id: boot-initramfs
+  domain: boot
+  title: 'initramfs: зачем он нужен и как собирается'
+  prereqs:
+  - boot-grub
+  keywords:
+  - initramfs
+  - initrd
+  - mkinitcpio
+  - update-initramfs
+  difficulty: 3
+- id: boot-systemd-boot
+  domain: boot
+  title: systemd-boot и EFI-загрузка
+  prereqs:
+  - boot-grub
+  keywords:
+  - systemd-boot
+  - efi
+  - esp
+  difficulty: 2
+- id: boot-targets
+  domain: boot
+  title: 'Цели загрузки: от runlevel к systemd targets'
+  prereqs:
+  - boot-grub
+  keywords:
+  - target
+  - runlevel
+  - graphical.target
+  - multi-user.target
+  difficulty: 2
+- id: boot-kernel-modules
+  domain: boot
+  title: 'Модули ядра: lsmod и modprobe'
+  prereqs:
+  - boot-linux-architecture
+  keywords:
+  - lsmod
+  - modprobe
+  - module
+  - modinfo
+  difficulty: 2
+- id: boot-sysctl
+  domain: boot
+  title: 'Параметры ядра: sysctl'
+  prereqs:
+  - boot-linux-architecture
+  keywords:
+  - sysctl
+  - procps
+  - kernel параметры
+  difficulty: 2
+- id: boot-fstab
+  domain: boot
+  title: 'Монтирование при загрузке: /etc/fstab'
+  prereqs:
+  - boot-linux-architecture
+  keywords:
+  - fstab
+  - mount
+  - uuid
+  - nofail
+  difficulty: 2
+- id: boot-rescue
+  domain: boot
+  title: 'Восстановление загрузки: rescue и recovery'
+  prereqs:
+  - boot-grub
+  - boot-initramfs
+  keywords:
+  - rescue
+  - recovery
+  - chroot
+  - livecd
+  difficulty: 4
+- id: boot-secureboot
+  domain: boot
+  title: Secure Boot и подпись модулей
+  prereqs:
+  - boot-grub
+  - boot-kernel-modules
+  keywords:
+  - secure boot
+  - mok
+  - подпись
+  - dkms
+  difficulty: 4
+- id: proc-basics
+  domain: processes
+  title: 'Процессы: программа, процесс и PID'
+  prereqs: []
+  keywords:
+  - process
+  - pid
+  - fork
+  - exec
+  difficulty: 1
+- id: proc-pid-parent
+  domain: processes
+  title: PID, PPID и дерево процессов
+  prereqs:
+  - proc-basics
+  keywords:
+  - ppid
+  - pstree
+  - родительский процесс
+  difficulty: 1
+- id: proc-signals
+  domain: processes
+  title: 'Сигналы: SIGTERM, SIGKILL и Ctrl+C'
+  prereqs:
+  - proc-basics
+  keywords:
+  - signal
+  - sigterm
+  - sigkill
+  - kill
+  - ctrl+c
+  difficulty: 2
+- id: proc-jobs
+  domain: processes
+  title: Фоновые задачи и job control
+  prereqs:
+  - proc-signals
+  keywords:
+  - jobs
+  - fg
+  - bg
+  - nohup
+  - '&'
+  difficulty: 2
+- id: proc-procfs
+  domain: processes
+  title: '/proc: как читать состояние процесса'
+  prereqs:
+  - proc-basics
+  keywords:
+  - /proc
+  - procfs
+  - stat
+  - status
+  difficulty: 2
+- id: proc-limits
+  domain: processes
+  title: 'Лимиты процессов: ulimit и limits.conf'
+  prereqs:
+  - proc-basics
+  keywords:
+  - ulimit
+  - limits.conf
+  - nofile
+  - open files
+  difficulty: 3
+- id: proc-nice
+  domain: processes
+  title: 'Приоритеты: nice и renice'
+  prereqs:
+  - proc-basics
+  keywords:
+  - nice
+  - renice
+  - приоритет
+  - nice value
+  difficulty: 2
+- id: proc-daemons
+  domain: processes
+  title: Демоны и двойной fork (теория)
+  prereqs:
+  - proc-basics
+  - proc-jobs
+  keywords:
+  - daemon
+  - double fork
+  - setsid
+  difficulty: 3
+- id: proc-observe
+  domain: processes
+  title: 'Наблюдение: ps, pgrep, top'
+  prereqs:
+  - proc-basics
+  keywords:
+  - ps
+  - pgrep
+  - top
+  - htop
+  - aux
+  difficulty: 1
+- id: proc-strace
+  domain: processes
+  title: 'strace: отладка системных вызовов'
+  prereqs:
+  - proc-procfs
+  keywords:
+  - strace
+  - syscall
+  - openat
+  - trace
+  difficulty: 4
+- id: perm-rwx
+  domain: permissions
+  title: 'Права доступа: rwx для владельца, группы и остальных'
+  prereqs: []
+  keywords:
+  - chmod
+  - rwx
+  - права
+  - permission
+  difficulty: 1
+- id: perm-owners
+  domain: permissions
+  title: 'Владелец и группа: chown и chgrp'
+  prereqs:
+  - perm-rwx
+  keywords:
+  - chown
+  - chgrp
+  - owner
+  - group
+  difficulty: 1
+- id: perm-umask
+  domain: permissions
+  title: umask и права по умолчанию
+  prereqs:
+  - perm-rwx
+  keywords:
+  - umask
+  - права по умолчанию
+  - создание файла
+  difficulty: 2
+- id: perm-special
+  domain: permissions
+  title: 'Специальные биты: SUID, SGID и sticky'
+  prereqs:
+  - perm-rwx
+  keywords:
+  - suid
+  - sgid
+  - sticky
+  - setuid
+  difficulty: 3
+- id: perm-users
+  domain: permissions
+  title: 'Пользователи и группы: /etc/passwd и useradd'
+  prereqs:
+  - perm-owners
+  keywords:
+  - useradd
+  - passwd
+  - группы
+  - usermod
+  difficulty: 2
+- id: perm-sudo
+  domain: permissions
+  title: sudo и sudoers
+  prereqs:
+  - perm-users
+  keywords:
+  - sudo
+  - sudoers
+  - visudo
+  - wheel
+  difficulty: 2
+- id: perm-acl
+  domain: permissions
+  title: 'ACL: getfacl и setfacl'
+  prereqs:
+  - perm-rwx
+  - perm-owners
+  keywords:
+  - acl
+  - getfacl
+  - setfacl
+  difficulty: 3
+- id: perm-ssh-keys
+  domain: permissions
+  title: SSH-ключи и authorized_keys
+  prereqs:
+  - perm-users
+  keywords:
+  - ssh-keygen
+  - authorized_keys
+  - ssh ключ
+  difficulty: 2
+- id: perm-ssh-hardening
+  domain: permissions
+  title: 'SSH hardening: sshd_config и безопасность'
+  prereqs:
+  - perm-ssh-keys
+  - perm-sudo
+  keywords:
+  - sshd_config
+  - ssh hardening
+  - port
+  - permitrootlogin
+  difficulty: 3
+- id: perm-quotas
+  domain: permissions
+  title: Квоты и ограничения дискового пространства
+  prereqs:
+  - perm-owners
+  keywords:
+  - quota
+  - дисковая квота
+  - limits
+  difficulty: 3
+- id: pkg-debian-basics
+  domain: packages
+  title: 'apt: установка и удаление пакетов в Debian/Ubuntu'
+  prereqs: []
+  keywords:
+  - apt
+  - apt-get
+  - пакет
+  - ubuntu
+  - debian
+  difficulty: 1
+- id: pkg-repos
+  domain: packages
+  title: Репозитории и приоритеты пакетов
+  prereqs:
+  - pkg-debian-basics
+  keywords:
+  - sources.list
+  - репозиторий
+  - apt repo
+  - priority
+  difficulty: 2
+- id: pkg-updates
+  domain: packages
+  title: Обновления и security updates
+  prereqs:
+  - pkg-debian-basics
+  keywords:
+  - apt upgrade
+  - обновление
+  - security
+  - unattended-upgrades
+  difficulty: 1
+- id: pkg-dpkg
+  domain: packages
+  title: 'dpkg: установка и восстановление пакетов'
+  prereqs:
+  - pkg-debian-basics
+  keywords:
+  - dpkg
+  - dpkg -i
+  - configure
+  - пакет
+  difficulty: 2
+- id: pkg-hold-pinning
+  domain: packages
+  title: Удержание версий и apt pinning
+  prereqs:
+  - pkg-repos
+  keywords:
+  - apt-mark
+  - hold
+  - pinning
+  - версия
+  difficulty: 3
+- id: pkg-dependencies
+  domain: packages
+  title: Зависимости и конфликты пакетов
+  prereqs:
+  - pkg-debian-basics
+  keywords:
+  - зависимости
+  - depends
+  - конфликт
+  - dpkg -l
+  difficulty: 2
+- id: pkg-backports
+  domain: packages
+  title: Backports и сторонние репозитории
+  prereqs:
+  - pkg-repos
+  keywords:
+  - backports
+  - сторонний репозиторий
+  - gpg
+  difficulty: 3
+- id: pkg-verify
+  domain: packages
+  title: 'Проверка целостности пакетов: debsums'
+  prereqs:
+  - pkg-dpkg
+  keywords:
+  - debsums
+  - целостность
+  - md5sums
+  difficulty: 3
+- id: pkg-pacman
+  domain: packages
+  title: 'Пакетные менеджеры других дистрибутивов: pacman'
+  prereqs:
+  - pkg-debian-basics
+  keywords:
+  - pacman
+  - arch
+  - cachyos
+  - yay
+  difficulty: 2
+- id: pkg-build
+  domain: packages
+  title: 'Сборка из исходников: configure, make, install'
+  prereqs:
+  - pkg-dpkg
+  keywords:
+  - make
+  - configure
+  - исходники
+  - сборка
+  difficulty: 3
+- id: sysd-units
+  domain: systemd
+  title: 'systemd: unit, status и journalctl'
+  prereqs: []
+  keywords:
+  - systemd
+  - systemctl
+  - unit
+  - journalctl
+  difficulty: 1
+- id: sysd-service
+  domain: systemd
+  title: 'Свой сервис: пишем unit-файл'
+  prereqs:
+  - sysd-units
+  keywords:
+  - service
+  - unit файл
+  - execstart
+  - systemctl daemon-reload
+  difficulty: 2
+- id: sysd-targets
+  domain: systemd
+  title: Targets и зависимости юнитов
+  prereqs:
+  - sysd-units
+  keywords:
+  - target
+  - wants
+  - requires
+  - after
+  difficulty: 2
+- id: sysd-timers
+  domain: systemd
+  title: systemd timers вместо cron
+  prereqs:
+  - sysd-units
+  keywords:
+  - timer
+  - oncalendar
+  - systemd timer
+  difficulty: 2
+- id: sysd-journal
+  domain: systemd
+  title: journalctl и настройка журнала
+  prereqs:
+  - sysd-units
+  keywords:
+  - journalctl
+  - journald
+  - journal
+  difficulty: 2
+- id: sysd-override
+  domain: systemd
+  title: Drop-in override и systemctl edit
+  prereqs:
+  - sysd-service
+  keywords:
+  - override
+  - systemctl edit
+  - drop-in
+  difficulty: 2
+- id: sysd-sandbox
+  domain: systemd
+  title: 'Изоляция юнитов: ProtectSystem и другие опции'
+  prereqs:
+  - sysd-service
+  keywords:
+  - protectsystem
+  - sandbox
+  - hardening
+  - private tmp
+  difficulty: 4
+- id: sysd-sockets
+  domain: systemd
+  title: Socket activation
+  prereqs:
+  - sysd-service
+  keywords:
+  - socket activation
+  - socket
+  - systemd socket
+  difficulty: 4
+- id: sysd-debug
+  domain: systemd
+  title: 'Отладка юнита: systemd-analyze'
+  prereqs:
+  - sysd-service
+  keywords:
+  - systemd-analyze
+  - verify
+  - blame
+  - critical-chain
+  difficulty: 3
+- id: sysd-boot-time
+  domain: systemd
+  title: Анализ времени загрузки
+  prereqs:
+  - sysd-targets
+  - sysd-journal
+  keywords:
+  - boot time
+  - systemd-analyze blame
+  - загрузка
+  difficulty: 3
+- id: mem-overview
+  domain: memory
+  title: 'Память Linux: free, available и cache'
+  prereqs: []
+  keywords:
+  - free
+  - meminfo
+  - available
+  - память
+  difficulty: 1
+- id: mem-page-cache
+  domain: memory
+  title: Page cache и буферы
+  prereqs:
+  - mem-overview
+  keywords:
+  - page cache
+  - buff/cache
+  - кэш
+  difficulty: 2
+- id: mem-swap
+  domain: memory
+  title: 'Swap: зачем нужен и как настроить'
+  prereqs:
+  - mem-overview
+  keywords:
+  - swap
+  - swapon
+  - подкачка
+  difficulty: 2
+- id: mem-oom
+  domain: memory
+  title: OOM killer и сообщения ядра
+  prereqs:
+  - mem-overview
+  keywords:
+  - oom
+  - oom-killer
+  - dmesg
+  - out of memory
+  difficulty: 3
+- id: mem-overcommit
+  domain: memory
+  title: Overcommit и memory.max
+  prereqs:
+  - mem-overview
+  keywords:
+  - overcommit
+  - commitlimit
+  - memory.max
+  difficulty: 3
+- id: mem-zram
+  domain: memory
+  title: zram и сжатие памяти
+  prereqs:
+  - mem-swap
+  keywords:
+  - zram
+  - сжатие памяти
+  difficulty: 3
+- id: mem-vmstat
+  domain: memory
+  title: vmstat и /proc/meminfo
+  prereqs:
+  - mem-overview
+  keywords:
+  - vmstat
+  - meminfo
+  - si so
+  difficulty: 3
+- id: mem-numa
+  domain: memory
+  title: 'NUMA: основы'
+  prereqs:
+  - mem-overview
+  keywords:
+  - numa
+  - numactl
+  - узлы памяти
+  difficulty: 4
+- id: mem-cgroups
+  domain: memory
+  title: cgroups v2 и лимиты памяти
+  prereqs:
+  - mem-overview
+  keywords:
+  - cgroup
+  - cgroups v2
+  - memory limit
+  difficulty: 3
+- id: mem-leaks
+  domain: memory
+  title: 'Поиск утечек памяти: smem и pmap'
+  prereqs:
+  - proc-procfs
+  - mem-overview
+  keywords:
+  - утечка памяти
+  - smem
+  - pmap
+  - rss
+  difficulty: 4
+- id: disk-block
+  domain: storage
+  title: 'Блочные устройства: lsblk и fdisk'
+  prereqs: []
+  keywords:
+  - lsblk
+  - fdisk
+  - блочные устройства
+  - диск
+  difficulty: 1
+- id: disk-partitions
+  domain: storage
+  title: Разделы и таблицы разделов
+  prereqs:
+  - disk-block
+  keywords:
+  - раздел
+  - partition
+  - gpt
+  - mbr
+  difficulty: 2
+- id: disk-fs
+  domain: storage
+  title: 'Файловые системы: ext4, xfs, btrfs'
+  prereqs:
+  - disk-partitions
+  keywords:
+  - ext4
+  - xfs
+  - btrfs
+  - mkfs
+  difficulty: 2
+- id: disk-mount
+  domain: storage
+  title: Монтирование и /etc/fstab
+  prereqs:
+  - disk-fs
+  keywords:
+  - mount
+  - umount
+  - fstab
+  - mount point
+  difficulty: 2
+- id: disk-lvm
+  domain: storage
+  title: 'LVM: PV, VG, LV'
+  prereqs:
+  - disk-partitions
+  keywords:
+  - lvm
+  - pvcreate
+  - vgcreate
+  - lvcreate
+  difficulty: 3
+- id: disk-smart
+  domain: storage
+  title: SMART и здоровье дисков
+  prereqs:
+  - disk-block
+  keywords:
+  - smartctl
+  - smart
+  - диск
+  - s.m.a.r.t.
+  difficulty: 2
+- id: disk-raid
+  domain: storage
+  title: RAID и mdadm
+  prereqs:
+  - disk-block
+  keywords:
+  - raid
+  - mdadm
+  - зеркало
+  - массив
+  difficulty: 4
+- id: disk-nfs-samba
+  domain: storage
+  title: 'Сетевые ФС: NFS и Samba'
+  prereqs:
+  - disk-mount
+  keywords:
+  - nfs
+  - samba
+  - smb
+  - cifs
+  difficulty: 3
+- id: disk-sshfs
+  domain: storage
+  title: SSHFS и удалённые каталоги
+  prereqs:
+  - disk-mount
+  - perm-ssh-keys
+  keywords:
+  - sshfs
+  - удалённая ФС
+  difficulty: 3
+- id: disk-zfs
+  domain: storage
+  title: 'ZFS: пулы, датасеты и снапшоты'
+  prereqs:
+  - disk-fs
+  keywords:
+  - zfs
+  - zpool
+  - dataset
+  - снапшот
+  difficulty: 4
+- id: net-interfaces
+  domain: network
+  title: Интерфейсы и ip addr
+  prereqs: []
+  keywords:
+  - ip addr
+  - интерфейс
+  - ip link
+  - сеть
+  difficulty: 1
+- id: net-routes
+  domain: network
+  title: Маршруты и таблицы маршрутизации
+  prereqs:
+  - net-interfaces
+  keywords:
+  - ip route
+  - маршрут
+  - default gateway
+  difficulty: 2
+- id: net-dns
+  domain: network
+  title: 'DNS: resolv.conf и systemd-resolved'
+  prereqs:
+  - net-interfaces
+  keywords:
+  - dns
+  - resolv.conf
+  - systemd-resolved
+  - dig
+  difficulty: 2
+- id: net-ports
+  domain: network
+  title: 'Порты и сокеты: ss и netstat'
+  prereqs:
+  - net-interfaces
+  keywords:
+  - ss
+  - netstat
+  - порт
+  - сокет
+  - listen
+  difficulty: 2
+- id: net-ssh-tunnels
+  domain: network
+  title: SSH-туннели и проброс портов
+  prereqs:
+  - net-ports
+  - perm-ssh-keys
+  keywords:
+  - ssh -L
+  - туннель
+  - port forwarding
+  difficulty: 3
+- id: net-diagnostics
+  domain: network
+  title: 'Диагностика: ping, traceroute, tcpdump'
+  prereqs:
+  - net-interfaces
+  - net-routes
+  keywords:
+  - ping
+  - traceroute
+  - tcpdump
+  - mtr
+  difficulty: 3
+- id: net-firewall
+  domain: network
+  title: 'nftables: основы файрвола'
+  prereqs:
+  - net-interfaces
+  keywords:
+  - nftables
+  - nft
+  - firewall
+  - iptables
+  difficulty: 3
+- id: net-nat
+  domain: network
+  title: NAT и forwarding
+  prereqs:
+  - net-firewall
+  - net-routes
+  keywords:
+  - nat
+  - masquerade
+  - forwarding
+  difficulty: 4
+- id: net-dhcp
+  domain: network
+  title: DHCP и статические адреса
+  prereqs:
+  - net-interfaces
+  keywords:
+  - dhcp
+  - static ip
+  - netplan
+  difficulty: 2
+- id: net-vlan-bridge
+  domain: network
+  title: VLAN и мосты
+  prereqs:
+  - net-interfaces
+  keywords:
+  - vlan
+  - bridge
+  - мост
+  difficulty: 3
+- id: log-journal
+  domain: logs
+  title: 'journalctl: фильтры и приоритеты'
+  prereqs: []
+  keywords:
+  - journalctl
+  - journal
+  - логи
+  - priority
+  difficulty: 1
+- id: log-syslog
+  domain: logs
+  title: rsyslog и /var/log
+  prereqs:
+  - log-journal
+  keywords:
+  - rsyslog
+  - /var/log
+  - syslog
+  difficulty: 2
+- id: log-rotate
+  domain: logs
+  title: logrotate
+  prereqs:
+  - log-journal
+  keywords:
+  - logrotate
+  - ротация логов
+  difficulty: 2
+- id: log-dmesg
+  domain: logs
+  title: dmesg и сообщения ядра
+  prereqs:
+  - log-journal
+  keywords:
+  - dmesg
+  - ядро
+  - kernel log
+  difficulty: 1
+- id: log-audit
+  domain: logs
+  title: 'auditd: основы аудита'
+  prereqs:
+  - log-syslog
+  keywords:
+  - auditd
+  - audit
+  - аудит
+  difficulty: 4
+- id: log-load
+  domain: logs
+  title: 'Мониторинг: uptime и load average'
+  prereqs: []
+  keywords:
+  - uptime
+  - load average
+  - нагрузка
+  difficulty: 1
+- id: log-iostat
+  domain: logs
+  title: iostat и дисковая нагрузка
+  prereqs:
+  - log-load
+  keywords:
+  - iostat
+  - await
+  - дисковая нагрузка
+  difficulty: 2
+- id: log-sar
+  domain: logs
+  title: sar и история метрик
+  prereqs:
+  - log-load
+  keywords:
+  - sar
+  - sysstat
+  - метрики
+  difficulty: 3
+- id: log-alerting
+  domain: logs
+  title: Оповещения и healthchecks
+  prereqs:
+  - log-load
+  keywords:
+  - healthcheck
+  - алерты
+  - мониторинг
+  difficulty: 2
+- id: log-central
+  domain: logs
+  title: 'Централизованные логи: journald → remote'
+  prereqs:
+  - log-journal
+  - log-syslog
+  keywords:
+  - remote journal
+  - centralized logs
+  - journal-upload
+  difficulty: 4
+- id: auto-bash-basics
+  domain: automation
+  title: 'Bash: скрипты и переменные'
+  prereqs: []
+  keywords:
+  - bash
+  - скрипт
+  - переменные
+  difficulty: 1
+- id: auto-bash-args
+  domain: automation
+  title: Аргументы, коды возврата и set -euo pipefail
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - set -e
+  - exit code
+  - аргументы
+  difficulty: 2
+- id: auto-bash-control
+  domain: automation
+  title: Циклы, условия и функции в Bash
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - for
+  - if
+  - функции
+  - while
+  difficulty: 2
+- id: auto-cron
+  domain: automation
+  title: cron и crontab
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - cron
+  - crontab
+  - расписание
+  difficulty: 1
+- id: auto-systemd-timers
+  domain: automation
+  title: systemd user timers
+  prereqs:
+  - auto-cron
+  - sysd-timers
+  keywords:
+  - systemd timer
+  - user timer
+  - oncalendar
+  difficulty: 3
+- id: auto-ssh
+  domain: automation
+  title: SSH-ключи для автоматизации
+  prereqs:
+  - auto-bash-basics
+  - perm-ssh-keys
+  keywords:
+  - ssh-agent
+  - ssh ключ
+  - автоматизация
+  difficulty: 2
+- id: auto-rsync
+  domain: automation
+  title: rsync и инкрементальные копии
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - rsync
+  - инкрементальная копия
+  - бэкап
+  difficulty: 2
+- id: auto-ansible
+  domain: automation
+  title: 'Ansible: инвентарь и playbook'
+  prereqs:
+  - auto-ssh
+  keywords:
+  - ansible
+  - playbook
+  - inventory
+  difficulty: 4
+- id: auto-config-git
+  domain: automation
+  title: Git для конфигураций
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - git
+  - конфигурация
+  - версионирование
+  difficulty: 2
+- id: auto-secrets
+  domain: automation
+  title: Секреты в скриптах и .env
+  prereqs:
+  - auto-bash-basics
+  keywords:
+  - secrets
+  - .env
+  - переменные окружения
+  - chmod 600
+  difficulty: 2
+- id: text-grep
+  domain: texttools
+  title: 'grep: регулярные выражения и контекст'
+  prereqs: []
+  keywords:
+  - grep
+  - regex
+  - контекст
+  difficulty: 1
+- id: text-sed
+  domain: texttools
+  title: 'sed: замена и потоковая обработка'
+  prereqs:
+  - text-grep
+  keywords:
+  - sed
+  - замена
+  - поток
+  difficulty: 2
+- id: text-awk
+  domain: texttools
+  title: 'awk: поля и суммы'
+  prereqs:
+  - text-grep
+  keywords:
+  - awk
+  - поля
+  - колонки
+  difficulty: 3
+- id: text-jq
+  domain: texttools
+  title: jq и JSON в CLI
+  prereqs:
+  - text-grep
+  keywords:
+  - jq
+  - json
+  - cli
+  difficulty: 2
+- id: text-cut-sort
+  domain: texttools
+  title: cut, sort, uniq и wc
+  prereqs: []
+  keywords:
+  - cut
+  - sort
+  - uniq
+  - wc
+  difficulty: 1
+- id: text-regex
+  domain: texttools
+  title: 'Регулярные выражения: практика'
+  prereqs:
+  - text-grep
+  keywords:
+  - regex
+  - регулярные выражения
+  difficulty: 3
+- id: text-pipes
+  domain: texttools
+  title: Конвейеры и перенаправления
+  prereqs:
+  - text-cut-sort
+  keywords:
+  - pipe
+  - '|'
+  - перенаправление
+  - stdout
+  - stderr
+  difficulty: 1
+- id: text-xargs
+  domain: texttools
+  title: xargs и find -exec
+  prereqs:
+  - text-pipes
+  keywords:
+  - xargs
+  - find
+  - -exec
+  difficulty: 2
+- id: text-diff
+  domain: texttools
+  title: diff, patch и сравнение файлов
+  prereqs:
+  - text-pipes
+  keywords:
+  - diff
+  - patch
+  - сравнение
+  difficulty: 2
+- id: text-yaml-cli
+  domain: texttools
+  title: 'YAML в CLI: yq и Python'
+  prereqs:
+  - text-grep
+  keywords:
+  - yq
+  - yaml
+  - python
+  difficulty: 2
+- id: virt-kvm
+  domain: virtualization
+  title: 'KVM/QEMU: основы виртуализации'
+  prereqs: []
+  keywords:
+  - kvm
+  - qemu
+  - виртуализация
+  - hypervisor
+  difficulty: 2
+- id: virt-lxc
+  domain: virtualization
+  title: LXC-контейнеры
+  prereqs:
+  - virt-kvm
+  keywords:
+  - lxc
+  - lxd
+  - контейнер
+  - namespace
+  difficulty: 2
+- id: virt-proxmox
+  domain: virtualization
+  title: 'Proxmox VE: VM, storage и сети'
+  prereqs:
+  - virt-kvm
+  keywords:
+  - proxmox
+  - pve
+  - vmbr
+  difficulty: 2
+- id: virt-snapshots
+  domain: virtualization
+  title: Снапшоты и бэкапы VM
+  prereqs:
+  - virt-proxmox
+  keywords:
+  - снапшот
+  - vzdump
+  - бэкап vm
+  - qmrestore
+  difficulty: 2
+- id: virt-cloudinit
+  domain: virtualization
+  title: 'cloud-init: первичная настройка VM'
+  prereqs:
+  - virt-proxmox
+  keywords:
+  - cloud-init
+  - cloudinit
+  - user-data
+  difficulty: 3
+- id: virt-pci-passthrough
+  domain: virtualization
+  title: 'PCI passthrough: основы'
+  prereqs:
+  - virt-kvm
+  keywords:
+  - pci passthrough
+  - vfio
+  - проброс
+  difficulty: 4
+- id: virt-nested
+  domain: virtualization
+  title: Вложенная виртуализация
+  prereqs:
+  - virt-kvm
+  keywords:
+  - nested
+  - вложенная виртуализация
+  difficulty: 4
+- id: virt-cpu-types
+  domain: virtualization
+  title: 'Типы CPU для VM: host, kvm64, x86-64-v2'
+  prereqs:
+  - virt-kvm
+  keywords:
+  - cpu type
+  - host
+  - kvm64
+  difficulty: 3
+- id: virt-disks
+  domain: virtualization
+  title: 'Диски VM: raw, qcow2 и virtio'
+  prereqs:
+  - virt-proxmox
+  keywords:
+  - raw
+  - qcow2
+  - virtio
+  - диск vm
+  difficulty: 3
+- id: virt-monitoring
+  domain: virtualization
+  title: 'Мониторинг VM: agent и метрики'
+  prereqs:
+  - virt-proxmox
+  keywords:
+  - qemu-guest-agent
+  - agent
+  - метрики vm
+  difficulty: 2
+- id: cont-docker-basics
+  domain: containers
+  title: 'Docker: образы, контейнеры и тома'
+  prereqs: []
+  keywords:
+  - docker
+  - образ
+  - контейнер
+  - volume
+  difficulty: 1
+- id: cont-dockerfile
+  domain: containers
+  title: Dockerfile и слои образа
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - dockerfile
+  - слой
+  - build
+  difficulty: 2
+- id: cont-compose
+  domain: containers
+  title: Docker Compose
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - docker compose
+  - compose.yaml
+  - сервисы
+  difficulty: 2
+- id: cont-networks
+  domain: containers
+  title: Сети Docker и DNS контейнеров
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - docker network
+  - dns
+  - bridge
+  difficulty: 2
+- id: cont-registry
+  domain: containers
+  title: Реестры и теги образов
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - registry
+  - тег
+  - docker hub
+  - pull
+  difficulty: 2
+- id: cont-security
+  domain: containers
+  title: 'Безопасность контейнеров: non-root, read-only'
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - non-root
+  - read-only
+  - capabilities
+  - безопасность
+  difficulty: 3
+- id: cont-podman
+  domain: containers
+  title: Podman и rootless-контейнеры
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - podman
+  - rootless
+  difficulty: 3
+- id: cont-namespaces
+  domain: containers
+  title: Namespaces и cgroups
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - namespace
+  - cgroup
+  - изоляция
+  difficulty: 4
+- id: cont-volumes
+  domain: containers
+  title: Тома и бэкап контейнеров
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - volume
+  - бэкап контейнера
+  - bind mount
+  difficulty: 2
+- id: cont-debug
+  domain: containers
+  title: 'Отладка контейнеров: logs, exec, inspect'
+  prereqs:
+  - cont-docker-basics
+  keywords:
+  - docker logs
+  - docker exec
+  - inspect
+  difficulty: 2
+- id: perf-load
+  domain: performance
+  title: 'Load average и CPU: что это значит'
+  prereqs: []
+  keywords:
+  - load average
+  - cpu
+  - нагрузка
+  difficulty: 1
+- id: perf-cpu
+  domain: performance
+  title: top, htop и %CPU
+  prereqs:
+  - perf-load
+  keywords:
+  - top
+  - htop
+  - '%cpu'
+  - процессор
+  difficulty: 1
+- id: perf-io
+  domain: performance
+  title: 'Дисковый I/O: await и %util'
+  prereqs:
+  - perf-load
+  keywords:
+  - iostat
+  - await
+  - util
+  - i/o
+  difficulty: 2
+- id: perf-network
+  domain: performance
+  title: Сетевая производительность
+  prereqs:
+  - perf-load
+  keywords:
+  - iperf
+  - сеть
+  - пропускная способность
+  difficulty: 2
+- id: perf-memory
+  domain: performance
+  title: 'Давление на память: PSI'
+  prereqs:
+  - mem-overview
+  keywords:
+  - psi
+  - pressure stall
+  - давление
+  difficulty: 4
+- id: perf-process
+  domain: performance
+  title: 'Профилирование: perf и pidstat'
+  prereqs:
+  - perf-cpu
+  keywords:
+  - perf
+  - pidstat
+  - профилирование
+  difficulty: 3
+- id: perf-benchmark
+  domain: performance
+  title: Бенчмарки и baseline
+  prereqs:
+  - perf-load
+  keywords:
+  - бенчмарк
+  - baseline
+  - метрики
+  difficulty: 2
+- id: perf-tuning
+  domain: performance
+  title: Тюнинг ядра и sysctl
+  prereqs:
+  - perf-load
+  - boot-sysctl
+  keywords:
+  - тюнинг
+  - sysctl
+  - производительность
+  difficulty: 3
+- id: perf-containers
+  domain: performance
+  title: Ресурсы контейнеров и лимиты
+  prereqs:
+  - perf-cpu
+  - cont-docker-basics
+  keywords:
+  - docker stats
+  - лимиты
+  - cpu quota
+  difficulty: 3
+- id: perf-capacity
+  domain: performance
+  title: Планирование ёмкости
+  prereqs:
+  - perf-benchmark
+  keywords:
+  - capacity
+  - ёмкость
+  - планирование
+  difficulty: 3
+- id: trbl-methodology
+  domain: troubleshooting
+  title: 'Troubleshooting: гипотезы, факты и чек-лист'
+  prereqs: []
+  keywords:
+  - troubleshooting
+  - диагностика
+  - гипотеза
+  difficulty: 1
+- id: trbl-boot
+  domain: troubleshooting
+  title: 'Не загружается VM: диагностика'
+  prereqs:
+  - trbl-methodology
+  - boot-grub
+  keywords:
+  - загрузка
+  - grub rescue
+  - диагностика загрузки
+  difficulty: 3
+- id: trbl-disk-full
+  domain: troubleshooting
+  title: 'Диск заполнен: ищем виновника'
+  prereqs:
+  - trbl-methodology
+  - disk-fs
+  keywords:
+  - df
+  - du
+  - диск заполнен
+  - inode
+  difficulty: 2
+- id: trbl-network
+  domain: troubleshooting
+  title: 'Сеть не работает: чек-лист диагностики'
+  prereqs:
+  - trbl-methodology
+  - net-interfaces
+  keywords:
+  - сеть
+  - диагностика сети
+  - ip route
+  difficulty: 2
+- id: trbl-dns
+  domain: troubleshooting
+  title: DNS не резолвится
+  prereqs:
+  - trbl-methodology
+  - net-dns
+  keywords:
+  - dns
+  - dig
+  - nslookup
+  - resolv
+  difficulty: 2
+- id: trbl-permissions
+  domain: troubleshooting
+  title: Ошибки прав доступа
+  prereqs:
+  - trbl-methodology
+  - perm-rwx
+  keywords:
+  - permission denied
+  - права
+  - chmod
+  difficulty: 1
+- id: trbl-service
+  domain: troubleshooting
+  title: Сервис не стартует
+  prereqs:
+  - trbl-methodology
+  - sysd-units
+  keywords:
+  - systemctl status
+  - failed
+  - journalctl
+  difficulty: 2
+- id: trbl-backup-restore
+  domain: troubleshooting
+  title: Проверка и восстановление бэкапов
+  prereqs:
+  - trbl-methodology
+  - auto-rsync
+  keywords:
+  - бэкап
+  - восстановление
+  - restore
+  - проверка
+  difficulty: 2
+- id: trbl-logs
+  domain: troubleshooting
+  title: Чтение логов без паники
+  prereqs:
+  - trbl-methodology
+  - log-journal
+  keywords:
+  - логи
+  - ошибки
+  - journalctl
+  difficulty: 1
+- id: trbl-runbook
+  domain: troubleshooting
+  title: Runbook и постмортем
+  prereqs:
+  - trbl-methodology
+  keywords:
+  - runbook
+  - постмортем
+  - инцидент
+  difficulty: 2

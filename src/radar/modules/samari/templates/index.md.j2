@@ -1,0 +1,27 @@
+# 🎓 Samari — учебный трек Linux
+
+_Файл обновляется автоматически модулем samari._
+
+## Прогресс
+
+- Концептов: {{ summary.concepts_total }} · не знаю: {{ summary.states.get('unknown', 0) }} · прочитал: {{ summary.states.get('read', 0) }} · знаю: {{ summary.states.get('known', 0) }} · на повтор: {{ summary.needs_review }}
+- Уроков: {{ summary.lessons_by_kind.get('lesson', 0) }} · лабораторных: {{ summary.lessons_by_kind.get('lab', 0) }} · итогов: {{ summary.lessons_by_kind.get('review', 0) }}
+
+## Домены
+{% for domain in domains %}
+- **{{ domain.title }}**: {{ domain.known }} знаю · {{ domain.read }} прочитал · {{ domain.unknown }} не знаю (всего {{ domain.total }})
+{% endfor %}
+
+## Последние заметки
+{% if summary.recent_lessons %}
+{% for lesson in summary.recent_lessons %}- {{ lesson.lesson_date }} · {{ lesson.kind }} · [[{{ lesson.note_path }}|{{ lesson.title }}]]
+{% endfor %}
+{% else %}
+- пока нет
+{% endif %}
+
+{% if next_concepts %}
+## Следующие темы
+{% for item in next_concepts %}- {{ item }}
+{% endfor %}
+{% endif %}

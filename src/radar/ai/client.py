@@ -126,6 +126,9 @@ class AiClient:
     def is_configured(self) -> bool:
         return self._config.enabled and bool(self._config.api_key())
 
+    def model_for(self, mode: Literal["fast", "strong"] = "fast") -> str:
+        return self._config.model_for(mode)
+
     def _now(self, now: datetime | None) -> datetime:
         return now if now is not None else now_utc()
 

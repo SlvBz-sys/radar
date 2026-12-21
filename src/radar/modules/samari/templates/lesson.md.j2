@@ -1,0 +1,59 @@
+# 🧠 {{ content.title }}
+
+> **Концепт:** `{{ concept.concept_id }}` · **Домен:** {{ domain_title }} · **Сложность:** {{ concept.difficulty }}/5 · **Чтение:** ~{{ read_minutes }} мин
+
+## Зачем это знать
+{{ content.why }}
+
+## Суть за 30 секунд
+{{ content.essence }}
+
+## Как это устроено (ментальная модель)
+{{ content.mental_model }}
+
+## Команды и как читать их вывод
+{{ content.commands }}
+
+## Частые ошибки
+{{ content.mistakes }}
+
+## Проверь себя
+{% for item in content.quiz %}
+**{{ loop.index }}. {{ item.question }}**
+
+<details><summary>Ответ</summary>
+
+{{ item.answer }}
+
+</details>
+
+{% endfor %}
+## Мини-практика (безопасно, в отдельной LXC/VM)
+{{ content.practice }}
+
+## Связи с уже изученным
+{{ content.connections }}
+
+{% if warnings %}
+## Замечания
+{% for warning in warnings %}- {{ warning }}
+
+{% endfor %}
+{% endif %}
+## Если хочется глубже — первоисточники
+{% if sources %}
+{% for item in sources %}- {{ item.link_md }} · {{ item.meta }}{% if item.excerpt %}{{ '\n' }}  > {{ item.excerpt }}{% endif %}
+
+{% endfor %}
+{% else %}
+- Поиск недоступен — проверьте команды по `man <команда>` на учебной VM.
+{% endif %}
+{% if content.sources_note %}
+{{ content.sources_note }}
+
+{% endif %}
+## Как тебе урок?
+- [ ] 🟢 уже знаю
+- [ ] 🆕 новое
+- [ ] 🔥 сложно
+- [ ] 🙂 легко

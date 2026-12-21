@@ -1,0 +1,29 @@
+# Samari status
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically by the samari module.
+
+- concepts: total={{ summary.concepts_total }}, unknown={{ summary.states.get('unknown', 0) }}, read={{ summary.states.get('read', 0) }}, known={{ summary.states.get('known', 0) }}, needs_review={{ summary.needs_review }}
+- lessons: total={{ summary.lessons_total }}, lesson={{ summary.lessons_by_kind.get('lesson', 0) }}, lab={{ summary.lessons_by_kind.get('lab', 0) }}, review={{ summary.lessons_by_kind.get('review', 0) }}
+- reactions: {% for key, value in reactions.items() %}{{ key }}={{ value }}{% if not loop.last %}, {% endif %}{% endfor %}
+- schedule: lesson={{ lesson_cron }} · lab={{ lab_cron }} · review={{ review_cron }}
+
+{% if errors %}
+## Errors
+{% for error in errors %}- {{ error }}
+
+{% endfor %}
+{% endif %}
+## Recent lessons
+{% if summary.recent_lessons %}
+{% for lesson in summary.recent_lessons %}- {{ lesson.lesson_date }} — {{ lesson.kind }} — {{ lesson.title }}{% if lesson.note_path %} → `{{ lesson.note_path }}`{% endif %}
+{% endfor %}
+{% else %}
+- none
+{% endif %}
+
+{% if next_concepts %}
+## Next concepts
+{% for item in next_concepts %}- {{ item }}
+{% endfor %}
+{% endif %}

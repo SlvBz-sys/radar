@@ -1,0 +1,52 @@
+# 🧪 {{ content.title }}
+
+> **Неделя:** {{ week_label }} · **Цель:** {{ content.goal }}
+
+> [!warning] Только учебная среда
+> Выполняйте шаги только на учебной VM `linux-lab` или в одноразовом контейнере. Перед началом сделайте снапшот; не запускайте команды на рабочей VM или хосте.
+
+## Подготовка
+- [ ] Снапшот `linux-lab` сделан
+- [ ] `linux-lab` запущена, доступ по SSH/консоли есть
+{% for item in content.prereqs %}
+- {{ item }}
+{% endfor %}
+
+## Шаги
+{% for step in content.steps %}
+### Шаг {{ loop.index }}. {{ step.title }}
+- [ ] Шаг выполнен
+{% if step.commands %}
+
+```bash
+{{ step.commands }}
+```
+{% endif %}
+{% if step.expected %}
+
+**Ожидаемый результат:** {{ step.expected }}
+{% endif %}
+{% if step.troubleshooting %}
+
+**Если не получилось:** {{ step.troubleshooting }}
+{% endif %}
+
+{% endfor %}
+{% if content.final_checks %}
+## Контрольные проверки
+{% for item in content.final_checks %}- [ ] {{ item }}
+
+{% endfor %}
+{% endif %}
+{% if warnings %}
+## Замечания
+{% for warning in warnings %}- {{ warning }}
+
+{% endfor %}
+{% endif %}
+{% if sources %}
+## Полезные ссылки
+{% for item in sources %}- {{ item.link_md }} · {{ item.meta }}
+
+{% endfor %}
+{% endif %}

@@ -1,0 +1,37 @@
+# 🗓️ Итоги недели {{ week_label }}
+
+{{ date_range }}
+
+{% if not lessons %}
+За эту неделю уроков не было — можно начать со следующего урока по расписанию.
+{% endif %}
+{% if lessons %}
+## Что прошли
+{% for item in lessons %}- {{ item.link_md }} — {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if reactions %}
+## Реакции
+{% for item in reactions %}- {{ item.icon }} {{ item.label }}: {{ item.count }}
+
+{% endfor %}
+{% endif %}
+{% if learned %}
+## Освоено
+{% for item in learned %}- {{ item }}
+
+{% endfor %}
+{% endif %}
+{% if review %}
+## Вернётся позже
+{% for item in review %}- {{ item }}
+
+{% endfor %}
+{% endif %}
+{% if next_concepts %}
+## Дальше
+{% for item in next_concepts %}- {{ item }}
+
+{% endfor %}
+{% endif %}

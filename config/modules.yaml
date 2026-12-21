@@ -8,6 +8,7 @@ enabled:
   - brief
   - feedback
   - deep
+  - samari
 config:
   processing:
     interval_seconds: 900
@@ -81,4 +82,17 @@ config:
     request_budget_usd: 0.60
     max_evidence_chars: 900
     max_plan_queries: 5
+    status_note: true
+  samari:
+    timezone: Europe/Moscow
+    lesson_cron: "30 8 * * 1-5"
+    lab_cron: "0 10 * * 6"
+    review_cron: "0 10 * * 0"
+    scan_interval_seconds: 900
+    lessons_dir: samari
+    web_search_enabled: true
+    max_search_queries: 1
+    max_sources: 5
+    max_archive_items: 3
+    request_budget_usd: 0.25
     status_note: true
