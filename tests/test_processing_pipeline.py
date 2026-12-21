@@ -192,6 +192,33 @@ def _snapshot(db: Database) -> dict[str, list[tuple[Any, ...]]]:
     }
 
 
+async def test_processing_story_view_exposes_primary_text(
+    settings: Settings,
+    proc_db: Database,
+    proc_module: Module,
+    tmp_path: Path,
+) -> None:
+    cfg = _seed_sources(settings, proc_db, tmp_path)
+    _upsert(
+        proc_db,
+        source_id="src-a",
+        external_id="view1",
+        title="Proxmox VE 9.0 released",
+        summary="<p>Proxmox VE 9.0 brings LXC and ZFS improvements for homelab servers.</p>",
+        url="https://example.com/view1",
+        published_at=T0 - timedelta(hours=1),
+    )
+    ctx, _ = _context(cfg, proc_db, proc_module)
+    await _run(proc_module, ctx)
+    with proc_db.read() as conn:
+        row = conn.execute(
+            "SELECT primary_text FROM processing_stories_v1 WHERE title LIKE 'Proxmox%'"
+        ).fetchone()
+    assert row is not None
+    assert "LXC and ZFS improvements" in str(row["primary_text"])
+    assert "<p>" not in str(row["primary_text"])
+
+
 async def test_processing_pipeline_end_to_end(
     settings: Settings,
     proc_db: Database,

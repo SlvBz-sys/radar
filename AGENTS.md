@@ -60,3 +60,4 @@ Core состоит из пяти подсистем: **сбор, хранени
 - `src/radar/core/contracts.py` — публичные контракты для модулей (`Module`, `HandlerSpec`, `ScheduleSpec`, `JobContext`, ошибки).
 - `src/radar/bootstrap.py` — загрузчик модулей из `config/modules.yaml`; `src/radar/modules/` — пакеты модулей.
 - `src/radar/modules/processing/` — M7: детерминированная обработка (`trafilatura`, словари `taxonomy.yaml`/`stopwords.yaml`, миграция `mod_processing_*`, шаблон `_machine/processing.md`).
+- `src/radar/modules/brief/` — M8: шаблонный утренний брифинг `Radar/YYYY-MM-DD.md` без ИИ; расписание `brief.daily` (07:00), write-once запись.

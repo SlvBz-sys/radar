@@ -3,6 +3,7 @@
 version: 1
 enabled:
   - processing
+  - brief
 config:
   processing:
     interval_seconds: 900
@@ -15,3 +16,16 @@ config:
     trend_baseline_days: 7
     score_half_life_hours: 24
     status_note: true
+  brief:
+    cron: "0 7 * * *"
+    timezone: Europe/Moscow
+    lookback_hours: 24
+    ai_limit: 3
+    contour_limit: 4
+    weak_signal_limit: 2
+    weak_signal_min_trend: 55
+    weak_signal_max_sources: 2
+    patches_limit: 5
+    excerpt_chars: 180
+    patch_topics: [patches]
+    contour_by_weekday: [homelab, devops, windows-corp, homelab, devops, homelab, devops]

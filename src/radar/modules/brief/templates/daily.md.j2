@@ -1,0 +1,42 @@
+# ☀️ Радар · {{ title_date }}
+
+{% if not has_content %}
+Сегодня новых значимых сюжетов нет — можно просто просмотреть источники.
+{% endif %}
+
+{% if ai %}
+## 🤖 AI
+
+{% for item in ai %}
+{{ loop.index }}. {{ item.link_md }}{% if item.excerpt %} — {{ item.excerpt }}{% endif %}{{ '\n' }}   - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if contour_items %}
+## {{ contour_icon }} Контур дня: {{ contour_label }}
+
+{% for item in contour_items %}
+{{ loop.index }}. {{ item.link_md }}{% if item.excerpt %} — {{ item.excerpt }}{% endif %}{{ '\n' }}   - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if weak_signal %}
+## 🌱 Слабый сигнал
+
+{% for item in weak_signal %}
+- {{ item.link_md }}{% if item.excerpt %} — {{ item.excerpt }}{% endif %}{{ '\n' }}  - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if patches %}
+## 🩹 Патчи
+
+- {{ patches | join(' · ') }}
+
+{% endif %}
+{% if has_content %}
+## 🤔 Обратная связь
+
+- `#radar/up` — полезно · `#radar/noise` — шум · `#radar/follow` — следить
+- `#deep` на пункте — заказать глубокий разбор
+{% endif %}

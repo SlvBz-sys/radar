@@ -9,13 +9,13 @@
 
 ## Статус
 
-Реализованы **Core (M1–M6)** и модуль **`processing` (M7)**: каркас и миграции,
-asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once заметками,
-обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала), Docker-упаковка,
-каркас модулей (миграции, обработчики, шаблоны и расписания модулей) и детерминированная
-обработка сырья: очистка, дубли, сюжеты, темы, сущности, версии и тренды. Следующие
-бизнес-модули (`brief`, `stack`, `deep`, `samari`) подключаются отдельно через
-`config/modules.yaml`.
+Реализованы **Core (M1–M6)**, модуль **`processing` (M7)** и модуль **`brief` (M8)**:
+каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once
+заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала),
+Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания модулей),
+детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности, версии и
+тренды) и ежедневный утренний брифинг в Obsidian без ИИ. Следующие бизнес-модули
+(`stack`, `deep`, `samari`) подключаются отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -85,6 +85,7 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `core.status_note` | каждые 15 минут | перезаписывает `_machine/_status.md` в vault: БД, очередь, источники, расписания, бэкапы, integrity |
 | `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
 | `processing.update` (модуль) | каждые 15 минут (`interval_seconds`) | извлекает новые/изменённые `raw_items`, пересобирает активные сюжеты, метрики тем и `_machine/processing.md`; группа `cpu` |
+| `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` (write-once, без ИИ) |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -154,6 +155,25 @@ queued-задачи с незарегистрированным типом пе�
 `max_text_chars` (20000), `trend_baseline_days` (7), `score_half_life_hours` (24),
 `status_note` (true).
 
+### `brief` — утренний брифинг
+
+Модуль читает только `processing_stories_v1` / `processing_topics_v1`, не использует ИИ и
+создаёт заметку **`Radar/YYYY-MM-DD.md`** (внутри vault — файл `YYYY-MM-DD.md`) через
+write-once `create_note`. Повторный запуск в тот же день и уже существующая заметка
+пропускаются без ошибки.
+
+Содержимое: **🤖 AI** (лучшие сюжеты контура AI), **контур дня** по ротации недели
+(Homelab / DevOps / Windows-корп), **🌱 Слабый сигнал** (высокий тренд темы при малом
+числе источников), **🩹 Патчи** одной строкой, **🤔 Обратная связь**. Пустые разделы
+скрываются; если новостей нет — короткая заметка с сообщением. Блок «Требует действия»
+появится после модуля `stack`.
+
+Параметры `config.brief`: `cron` (`"0 7 * * *"`), `timezone`, `lookback_hours` (24),
+`ai_limit` (3), `contour_limit` (4), `weak_signal_limit` (2), `weak_signal_min_trend` (55),
+`weak_signal_max_sources` (2), `patches_limit` (5), `excerpt_chars` (180),
+`patch_topics` (`[patches]`), `contour_by_weekday` (7 контуров, Пн…Вс).
+Ручной запуск: `radar jobs enqueue brief.daily`.
+
 ## Docker и VM
 
 ```bash
@@ -203,6 +223,7 @@ src/radar/app.py        composition root и CLI entry point
 src/radar/bootstrap.py  загрузчик включённых модулей из config/modules.yaml
 src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
 src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
+src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки
