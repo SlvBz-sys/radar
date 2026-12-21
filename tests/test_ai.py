@@ -273,3 +273,149 @@ async def test_ai_core_boundary_has_no_ai_imports() -> None:
     assert module.migrations_dir is not None
     assert (module.migrations_dir / "0001_ai_init.sql").is_file()
     assert (AI_MODULE / "__init__.py").is_file()
+
+
+async def test_ai_client_chat_strong_model_and_json_extraction(
+    ai_db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
+    calls: list[tuple[str, dict[str, Any], dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append((str(request.url), payload, dict(request.headers)))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": '```json\n{"answer": "ok", "n": 2}\n```',
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 1000, "completion_tokens": 500},
+            },
+        )
+
+    config = AiConfig(
+        base_url="https://ai.test",
+        strong_model="test-strong",
+        strong_input_price_per_million=1.32,
+        strong_output_price_per_million=3.96,
+    )
+    client = AiClient(config, ai_db, module="deepmod", transport=httpx.MockTransport(handler))
+    assert client.is_configured is True
+    outcome = await client.chat(
+        system_prompt="system prompt",
+        user_content="user prompt",
+        mode="strong",
+        operation="deep_writer",
+        max_output_tokens=4000,
+        now=T0,
+    )
+    assert outcome.error is None
+    assert outcome.content is not None
+    assert outcome.prompt_tokens == 1000
+    assert outcome.completion_tokens == 500
+    assert outcome.cost_usd == pytest.approx((1000 * 1.32 + 500 * 3.96) / 1e6)
+    assert len(calls) == 1
+    url, payload, headers = calls[0]
+    assert url == "https://ai.test/chat/completions"
+    assert headers["user-agent"] == "Radar/0.1.0"
+    assert headers["x-opencode-session"].startswith("radar-deepmod-")
+    assert payload["model"] == "test-strong"
+    assert payload["max_tokens"] == 4000
+    with ai_db.read() as conn:
+        row = conn.execute("SELECT * FROM mod_ai_calls WHERE operation = 'deep_writer'").fetchone()
+    assert row is not None
+    assert row["model"] == "test-strong"
+    assert row["ok"] == 1
+    assert row["cost_usd"] == pytest.approx(outcome.cost_usd)
+
+    # Missing key disables chat and web_search without any network calls.
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    assert client.is_configured is False
+    skipped = await client.chat(system_prompt="s", user_content="u", now=T0)
+    assert skipped.skipped_reason == "no_api_key"
+    assert skipped.content is None
+    web_skipped = await client.web_search("query", now=T0)
+    assert web_skipped.skipped_reason == "no_api_key"
+    assert web_skipped.results == ()
+
+
+async def test_ai_client_web_search_results_errors_and_budget(
+    ai_db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
+    calls: list[tuple[str, dict[str, Any], dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append((str(request.url), payload, dict(request.headers)))
+        if payload["query"] == "off":
+            return httpx.Response(403, text="web search disabled")
+        return httpx.Response(
+            200,
+            json={
+                "providerID": "opencode",
+                "results": [
+                    {
+                        "url": "https://example.com/a",
+                        "title": "Example A",
+                        "content": "Passage A",
+                        "time": {"published": 1760054400000},
+                    },
+                    {"url": "   ", "title": "skip me"},
+                    {"url": "https://example.com/b", "content": "No title"},
+                ],
+            },
+        )
+
+    config = AiConfig(
+        base_url="https://ai.test",
+        console_api_base="https://console.test/api/",
+        web_search_price_usd=0.01,
+    )
+    client = AiClient(config, ai_db, module="deepmod", transport=httpx.MockTransport(handler))
+    outcome = await client.web_search("latest release", operation="deep_web", now=T0)
+    assert outcome.error is None
+    assert outcome.cost_usd == 0.01
+    assert len(outcome.results) == 2
+    first = outcome.results[0]
+    assert first.url == "https://example.com/a"
+    assert first.title == "Example A"
+    assert first.content == "Passage A"
+    assert first.published_at is not None
+    assert first.published_at.year == 2025
+    assert outcome.results[1].title is None
+    url, payload, headers = calls[0]
+    assert url == "https://console.test/api/websearch"
+    assert payload == {"query": "latest release"}
+    assert headers["authorization"] == "Bearer test-key"
+    with ai_db.read() as conn:
+        row = conn.execute(
+            "SELECT * FROM mod_ai_calls WHERE model = 'opencode-websearch'"
+        ).fetchone()
+    assert row is not None
+    assert row["ok"] == 1
+    assert row["cost_usd"] == pytest.approx(0.01)
+
+    error_outcome = await client.web_search("off", now=T0)
+    assert error_outcome.results == ()
+    assert error_outcome.error is not None and "HTTP 403" in error_outcome.error
+
+    invalid = await client.web_search("x" * 501, now=T0)
+    assert invalid.error is not None and "500" in invalid.error
+
+    # The recorded $0.01 search counts toward the daily budget.
+    limited = AiClient(
+        AiConfig(base_url="https://ai.test", daily_budget_usd=0.005),
+        ai_db,
+        module="deepmod",
+        transport=httpx.MockTransport(handler),
+    )
+    budget = await limited.web_search("another query", now=T0)
+    assert budget.skipped_reason == "budget_exceeded"
+    assert budget.results == ()

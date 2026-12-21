@@ -10,7 +10,8 @@
 ## Статус
 
 Реализованы **Core (M1–M6)** и модули **`processing` (M7)**, **`brief` (M8)**, **`stack`
-(M9)**, **`feedback` (M10)**, а также опциональный **AI-слой** для перевода брифинга:
+(M9)**, **`feedback` (M10)**, **`deep` (M11)**, а также опциональный **AI-слой** для
+перевода брифинга и глубоких исследований:
 каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once
 заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала),
 Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания модулей),
@@ -19,8 +20,9 @@ Docker-упаковка, каркас модулей (миграции, обра
 релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
 `#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Переводчик брифинга
 на русский работает через **OpenCode Go API** при наличии `OPENCODE_API_KEY` и откатывается
-на оригинал при его отсутствии. Следующие бизнес-модули (`deep`, `samari`) подключаются
-отдельно через `config/modules.yaml`.
+на оригинал при его отсутствии. Модуль `deep` строит доказательные deep-брифинги по
+команде `!deep` в `inbox.md` или тегу `#deep` на пункте дневного брифинга. Следующий
+бизнес-модуль (`samari`) подключается отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -196,8 +198,11 @@ write-once `create_note`. Повторный запуск в тот же ден�
   Ключ создаётся в OpenCode Console → API keys (права **Models only** / service account).
 - Клиент отправляет `User-Agent: Radar/0.1.0` и заголовок `x-opencode-session` со стабильным
   ID на один батч перевода (требование Go для маршрутизации и prompt-cache).
-- Модели: `deepseek-v4.1-flash` (`fast_model`, перевод) и `deepseek-v4-pro` (`strong_model`,
-  зарезервирована под будущий `deep`).
+- Модели: `deepseek-v4.1-flash` (`fast_model`: перевод, планировщик и верификатор `deep`)
+  и `deepseek-v4-pro` (`strong_model`: писатель `deep`).
+- Общие методы клиента: `chat()` для JSON/text-вызовов (`fast`/`strong`) и `web_search()`
+  для OpenCode Console Web Search (`POST {console_api_base}/websearch`, $0.01 за поиск,
+  `web_search_price_usd`). Все вызовы пишутся в `mod_ai_calls`.
 - Бюджет: `monthly_budget_usd` (10) и `daily_budget_usd` (1); при превышении или ошибке
   API перевод пропускается, заметка создаётся на оригинальном языке (fallback).
 - `brief.daily` и `brief.weekly` переводят только отобранные пункты (title/excerpt,
@@ -205,6 +210,36 @@ write-once `create_note`. Повторный запуск в тот же ден�
 - Параметры цен/моделей/бюджета — в `config/ai.yaml`; чтобы переключиться на DeepSeek
   Platform, достаточно изменить `base_url`, `api_key_env`, модели и `session_header: null`.
   При отсутствии ключа перевод отключается автоматически.
+
+### `deep` — глубокие исследования
+
+Модуль `deep` (`deep.watch` каждые 60 секунд) читает заметки **только на чтение** и
+создаёт заявки в `mod_deep_requests` (вьюха `deep_requests_v1`):
+
+- строка `!deep [express|standard|max] <вопрос>` в `Radar/inbox.md` (алиасы уровней:
+  `экспресс`, `стандарт`, `максимум`); кодовые блоки игнорируются; дубликаты вопросов
+  дедуплицируются;
+- тег `#deep` на пункте дневного брифинга, связь с сюжетом через `mod_brief_items`
+  (`story_key`); тег внутри inline-кода не считается.
+
+Новая заявка ставит задачу `deep.research` (группа `llm`, приоритет 20–30):
+планировщик (`fast`) → поиск по архиву `raw_items_fts` → опциональный веб-поиск →
+писатель (`strong`) → верификатор (`fast`). Уровень `express` идёт без планировщика и
+верификатора, пишет `fast`-моделью. Результат — write-once заметка
+**`Radar/deep/YYYY-MM-DD-<slug>.md`** (frontmatter `type: deep-brief`, `confidence`,
+`level`, `sources`, `read_minutes`) с секциями, утверждениями (✅/⚠️), открытыми
+вопросами и разделом «Доказательства» (цитаты, ссылки, даты). Статус — `_machine/deep.md`.
+
+Веб-поиск включается только при `config.deep.web_enabled: true` и включённом **OpenCode
+Web Search** в Console → Settings → Workspace (`$0.01` за поиск; для Go-подписки по
+умолчанию выключен). Если поиск недоступен/вернул ошибку, deep продолжает работу по
+архиву без падения.
+
+Параметры `config.deep`: `interval_seconds` (60), `timezone`, `inbox_file` (`inbox.md`),
+`default_level`/`brief_level` (`standard`), `web_enabled` (false), `max_web_queries` (3),
+`max_web_results` (5), `max_archive_items` (20), `request_budget_usd` (0.60),
+`max_evidence_chars` (900), `max_plan_queries` (5), `status_note` (true). Ручной запуск:
+`radar jobs enqueue deep.watch`; повторный запуск готовой заявки безопасен.
 
 ### `feedback` — реакции и веса
 

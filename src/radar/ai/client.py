@@ -1,7 +1,8 @@
-"""Optional DeepSeek OpenAI-compatible client with budget guard and translation cache."""
+"""Optional OpenCode Go (OpenAI-compatible) AI client with budget guard and cache."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import sqlite3
@@ -37,12 +38,38 @@ class TranslationOutcome:
     error: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ChatOutcome:
+    content: str | None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    cost_usd: float = 0.0
+    skipped_reason: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WebResult:
+    url: str
+    title: str | None
+    content: str
+    published_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WebSearchOutcome:
+    results: tuple[WebResult, ...] = ()
+    cost_usd: float = 0.0
+    skipped_reason: str | None = None
+    error: str | None = None
+
+
 def _cache_key(model: str, target_lang: str, text: str) -> str:
     digest = hashlib.sha256(f"{model}|{target_lang}|{text}".encode()).hexdigest()
     return digest
 
 
-def _extract_json_object(content: str) -> dict[str, Any]:
+def extract_json_object(content: str) -> dict[str, Any]:
     text = content.strip()
     if text.startswith("```"):
         lines = text.splitlines()
@@ -58,7 +85,7 @@ def _extract_json_object(content: str) -> dict[str, Any]:
 
 
 def _parse_translations(content: str, expected_ids: set[str]) -> dict[str, str]:
-    parsed = _extract_json_object(content)
+    parsed = extract_json_object(content)
     result: dict[str, str] = {}
     translations = parsed.get("translations")
     if isinstance(translations, dict):
@@ -94,6 +121,10 @@ class AiClient:
         self._db = db
         self._module = module
         self._transport = transport
+
+    @property
+    def is_configured(self) -> bool:
+        return self._config.enabled and bool(self._config.api_key())
 
     def _now(self, now: datetime | None) -> datetime:
         return now if now is not None else now_utc()
@@ -209,6 +240,7 @@ class AiClient:
         user_content: str,
         api_key: str,
         session_id: str,
+        max_tokens: int,
     ) -> tuple[str | None, int, int, str | None]:
         payload = {
             "model": model,
@@ -217,7 +249,7 @@ class AiClient:
                 {"role": "user", "content": user_content},
             ],
             "temperature": 0,
-            "max_tokens": self._config.max_output_tokens,
+            "max_tokens": max_tokens,
         }
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -276,6 +308,197 @@ class AiClient:
         mode: Literal["fast", "strong"] = "strong" if model == self._config.strong_model else "fast"
         input_price, output_price = self._config.prices_for(mode)
         return (prompt_tokens * input_price + completion_tokens * output_price) / 1_000_000.0
+
+    async def chat(
+        self,
+        *,
+        system_prompt: str,
+        user_content: str,
+        mode: Literal["fast", "strong"] = "fast",
+        operation: str = "chat",
+        max_output_tokens: int | None = None,
+        now: datetime | None = None,
+    ) -> ChatOutcome:
+        now_dt = self._now(now)
+        if not self._config.enabled:
+            return ChatOutcome(None, skipped_reason="disabled")
+        api_key = self._config.api_key()
+        if not api_key:
+            return ChatOutcome(None, skipped_reason="no_api_key")
+        try:
+            month_spent, day_spent = self._spent(now_dt)
+        except RuntimeError as exc:
+            return ChatOutcome(None, skipped_reason="storage_error", error=str(exc))
+        if (
+            month_spent >= self._config.monthly_budget_usd
+            or day_spent >= self._config.daily_budget_usd
+        ):
+            return ChatOutcome(None, skipped_reason="budget_exceeded")
+
+        model = self._config.model_for(mode)
+        session_id = f"radar-{self._module}-{uuid.uuid4().hex}"
+        content, prompt_tokens, completion_tokens, call_error = await self._chat(
+            model=model,
+            system_prompt=system_prompt,
+            user_content=user_content,
+            api_key=api_key,
+            session_id=session_id,
+            max_tokens=max_output_tokens or self._config.max_output_tokens,
+        )
+        cost = self._cost(model, prompt_tokens, completion_tokens)
+        try:
+            self._record_call(
+                operation=operation,
+                model=model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cost_usd=cost,
+                ok=call_error is None,
+                error=call_error,
+                now=now_dt,
+            )
+        except sqlite3.Error as exc:
+            return ChatOutcome(
+                None,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cost_usd=cost,
+                skipped_reason="storage_error",
+                error=f"cannot record AI call: {exc}",
+            )
+        if call_error is not None or content is None:
+            return ChatOutcome(
+                None,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cost_usd=cost,
+                error=call_error or "empty model response",
+            )
+        return ChatOutcome(
+            content=content,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cost_usd=cost,
+        )
+
+    async def web_search(
+        self,
+        query: str,
+        *,
+        operation: str = "web_search",
+        now: datetime | None = None,
+    ) -> WebSearchOutcome:
+        cleaned = query.strip()
+        if not cleaned or len(cleaned) > 500:
+            return WebSearchOutcome(error="query must be 1..500 characters")
+        now_dt = self._now(now)
+        if not self._config.enabled:
+            return WebSearchOutcome(skipped_reason="disabled")
+        api_key = self._config.api_key()
+        if not api_key:
+            return WebSearchOutcome(skipped_reason="no_api_key")
+        try:
+            month_spent, day_spent = self._spent(now_dt)
+        except RuntimeError as exc:
+            return WebSearchOutcome(skipped_reason="storage_error", error=str(exc))
+        price = self._config.web_search_price_usd
+        if (
+            month_spent + price > self._config.monthly_budget_usd
+            or day_spent + price > self._config.daily_budget_usd
+        ):
+            return WebSearchOutcome(skipped_reason="budget_exceeded")
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": self._config.user_agent,
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._config.timeout_seconds,
+                transport=self._transport,
+            ) as client:
+                response = await client.post(
+                    f"{self._config.console_api_base}/websearch",
+                    headers=headers,
+                    json={"query": cleaned},
+                )
+        except httpx.HTTPError as exc:
+            error = f"HTTP error: {exc}"
+            with contextlib.suppress(sqlite3.Error):
+                self._record_call(
+                    operation=operation,
+                    model="opencode-websearch",
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    cost_usd=0.0,
+                    ok=False,
+                    error=error,
+                    now=now_dt,
+                )
+            return WebSearchOutcome(error=error)
+        if response.status_code != 200:
+            error = f"HTTP {response.status_code}: {response.text[:300]}"
+            with contextlib.suppress(sqlite3.Error):
+                self._record_call(
+                    operation=operation,
+                    model="opencode-websearch",
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    cost_usd=0.0,
+                    ok=False,
+                    error=error,
+                    now=now_dt,
+                )
+            return WebSearchOutcome(error=error)
+        try:
+            parsed: object = response.json()
+        except ValueError as exc:
+            return WebSearchOutcome(error=f"invalid JSON response: {exc}")
+        try:
+            self._record_call(
+                operation=operation,
+                model="opencode-websearch",
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=price,
+                ok=True,
+                error=None,
+                now=now_dt,
+            )
+        except sqlite3.Error as exc:
+            return WebSearchOutcome(
+                skipped_reason="storage_error",
+                error=f"cannot record web search call: {exc}",
+            )
+        results: list[WebResult] = []
+        raw_results = parsed.get("results") if isinstance(parsed, dict) else None
+        if isinstance(raw_results, list):
+            for item in raw_results:
+                if not isinstance(item, dict):
+                    continue
+                url = item.get("url")
+                if not isinstance(url, str) or not url.strip():
+                    continue
+                title = item.get("title")
+                content = item.get("content")
+                published_at: datetime | None = None
+                time_info = item.get("time")
+                if isinstance(time_info, dict):
+                    published_ms = time_info.get("published")
+                    if isinstance(published_ms, (int, float)):
+                        try:
+                            published_at = datetime.fromtimestamp(float(published_ms) / 1000.0, UTC)
+                        except OverflowError, OSError, ValueError:
+                            published_at = None
+                results.append(
+                    WebResult(
+                        url=url.strip(),
+                        title=str(title).strip() if isinstance(title, str) else None,
+                        content=str(content) if isinstance(content, str) else "",
+                        published_at=published_at,
+                    )
+                )
+        return WebSearchOutcome(results=tuple(results), cost_usd=price)
 
     async def translate_texts(
         self,
@@ -357,6 +580,7 @@ class AiClient:
                 user_content=user_content,
                 api_key=api_key,
                 session_id=session_id,
+                max_tokens=self._config.max_output_tokens,
             )
             cost = self._cost(model, prompt_tokens, completion_tokens)
             try:

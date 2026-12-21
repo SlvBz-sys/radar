@@ -1,0 +1,22 @@
+# Deep research
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically by the deep module.
+
+- requests: queued={{ counts.get('queued', 0) }}, running={{ counts.get('running', 0) }}, done={{ counts.get('done', 0) }}, failed={{ counts.get('failed', 0) }}
+- created in this watch: {{ created_count }}
+
+{% if note_errors %}
+## Errors
+{% for error in note_errors %}- {{ error }}
+
+{% endfor %}
+{% endif %}
+## Recent requests
+{% if requests %}
+{% for request in requests %}- **#{{ request.id }}** — {{ request.status }} · {{ request.level }} · {{ request.source }} · {{ request.question }}{% if request.result_path %} → `{{ request.result_path }}`{% endif %}{% if request.error %} · error: {{ request.error }}{% endif %}
+
+{% endfor %}
+{% else %}
+- none
+{% endif %}

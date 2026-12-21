@@ -1,0 +1,40 @@
+# {{ brief.title }}
+
+> **Вопрос:** {{ request.question }}
+> **Уровень:** {{ request.level }} · **Достоверность:** {{ brief.confidence }} · **Доказательств:** {{ evidence_views | length }} · **Чтение:** ~{{ read_minutes }} мин
+
+## Кратко
+{{ brief.summary }}
+
+{% if unsupported_count %}
+> [!warning] Верификатор не подтвердил утверждений: {{ unsupported_count }}. См. пометки ниже.
+{% endif %}
+{% for section in brief.sections %}
+## {{ section.heading }}
+{{ section.body }}
+
+{% endfor %}
+{% if brief.claims %}
+## Ключевые утверждения
+{% for claim in brief.claims %}- {% if claim.supported is sameas false %}⚠️ {% elif claim.supported %}✅ {% endif %}{{ claim.text }}{% if claim.evidence_ids %} ({{ claim.evidence_ids | join(', ') }}){% endif %} · {{ claim.kind }}{% if claim.comment %} — {{ claim.comment }}{% endif %}
+
+{% endfor %}
+{% endif %}
+{% if brief.open_questions %}
+## Открытые вопросы
+{% for question in brief.open_questions %}- {{ question }}
+
+{% endfor %}
+{% endif %}
+{% if brief.verifier_notes %}
+> Проверка: {{ brief.verifier_notes }}
+{% endif %}
+{% if warnings %}
+## Замечания
+{% for warning in warnings %}- {{ warning }}
+{% endfor %}
+{% endif %}
+## Доказательства
+{% for item in evidence_views %}- **{{ item.id }}** — {{ item.link_md }} · {{ item.meta }}{% if item.excerpt %}{{ '\n' }}  > {{ item.excerpt }}{% endif %}
+
+{% endfor %}
