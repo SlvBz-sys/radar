@@ -1,11 +1,14 @@
 version: 1
-# AI layer configuration. Secrets are never stored here: the API key is read from the
-# environment variable named by api_key_env (DEEPSEEK_API_KEY in /opt/radar/.env).
+# AI layer configuration (OpenCode Go, OpenAI-compatible endpoint).
+# Secrets are never stored here: the API key is read from the environment variable named
+# by api_key_env (OPENCODE_API_KEY in /opt/radar/.env).
 enabled: true
-base_url: https://api.deepseek.com
-api_key_env: DEEPSEEK_API_KEY
-fast_model: deepseek-flash
+base_url: https://opencode.ai/inference/go/openai/v1
+api_key_env: OPENCODE_API_KEY
+fast_model: deepseek-v4.1-flash
 strong_model: deepseek-v4-pro
+user_agent: Radar/0.1.0
+session_header: x-opencode-session
 fast_input_price_per_million: 0.30
 fast_output_price_per_million: 1.20
 strong_input_price_per_million: 1.32

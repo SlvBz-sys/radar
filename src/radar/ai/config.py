@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from radar.core.errors import ConfigError
 
 API_KEY_ENV_RE = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+HEADER_NAME_RE = re.compile(r"^[A-Za-z0-9-]+$")
 
 
 class AiConfig(BaseModel):
@@ -23,10 +24,12 @@ class AiConfig(BaseModel):
 
     version: Literal[1] = 1
     enabled: bool = True
-    base_url: str = "https://api.deepseek.com"
-    api_key_env: str = "DEEPSEEK_API_KEY"
-    fast_model: str = Field(default="deepseek-flash", min_length=1)
+    base_url: str = "https://opencode.ai/inference/go/openai/v1"
+    api_key_env: str = "OPENCODE_API_KEY"
+    fast_model: str = Field(default="deepseek-v4.1-flash", min_length=1)
     strong_model: str = Field(default="deepseek-v4-pro", min_length=1)
+    user_agent: str = Field(default="Radar/0.1.0", min_length=1)
+    session_header: str | None = "x-opencode-session"
     fast_input_price_per_million: float = Field(default=0.30, ge=0)
     fast_output_price_per_million: float = Field(default=1.20, ge=0)
     strong_input_price_per_million: float = Field(default=1.32, ge=0)
@@ -51,6 +54,24 @@ class AiConfig(BaseModel):
         if API_KEY_ENV_RE.fullmatch(value) is None:
             raise ValueError(f"Invalid environment variable name: {value!r}")
         return value
+
+    @field_validator("session_header")
+    @classmethod
+    def _validate_session_header(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if HEADER_NAME_RE.fullmatch(cleaned) is None:
+            raise ValueError(f"Invalid HTTP header name: {value!r}")
+        return cleaned
+
+    @field_validator("user_agent")
+    @classmethod
+    def _validate_user_agent(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("user_agent must not be empty")
+        return cleaned
 
     def api_key(self) -> str | None:
         value = os.environ.get(self.api_key_env, "").strip()

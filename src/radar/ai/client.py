@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -207,6 +208,7 @@ class AiClient:
         system_prompt: str,
         user_content: str,
         api_key: str,
+        session_id: str,
     ) -> tuple[str | None, int, int, str | None]:
         payload = {
             "model": model,
@@ -217,6 +219,13 @@ class AiClient:
             "temperature": 0,
             "max_tokens": self._config.max_output_tokens,
         }
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": self._config.user_agent,
+        }
+        if self._config.session_header:
+            headers[self._config.session_header] = session_id
         try:
             async with httpx.AsyncClient(
                 timeout=self._config.timeout_seconds,
@@ -224,10 +233,7 @@ class AiClient:
             ) as client:
                 response = await client.post(
                     f"{self._config.base_url}/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {api_key}",
-                        "Content-Type": "application/json",
-                    },
+                    headers=headers,
                     json=payload,
                 )
         except httpx.HTTPError as exc:
@@ -325,6 +331,7 @@ class AiClient:
         translated_count = 0
         error: str | None = None
         skipped_reason: str | None = None
+        session_id = f"radar-{self._module}-{uuid.uuid4().hex}"
         for chunk_index in range(0, len(missing), BATCH_SIZE):
             try:
                 current_month, current_day = self._spent(now_dt)
@@ -349,6 +356,7 @@ class AiClient:
                 system_prompt=TRANSLATION_SYSTEM_PROMPT,
                 user_content=user_content,
                 api_key=api_key,
+                session_id=session_id,
             )
             cost = self._cost(model, prompt_tokens, completion_tokens)
             try:

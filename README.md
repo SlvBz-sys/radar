@@ -18,8 +18,8 @@ Docker-упаковка, каркас модулей (миграции, обра
 тренды), ежедневный и недельный брифинг в Obsidian, «Мой стек» с
 релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
 `#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Переводчик брифинга
-на русский работает через DeepSeek при наличии `DEEPSEEK_API_KEY` и откатывается на
-оригинал при его отсутствии. Следующие бизнес-модули (`deep`, `samari`) подключаются
+на русский работает через **OpenCode Go API** при наличии `OPENCODE_API_KEY` и откатывается
+на оригинал при его отсутствии. Следующие бизнес-модули (`deep`, `samari`) подключаются
 отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
@@ -188,18 +188,23 @@ write-once `create_note`. Повторный запуск в тот же ден�
 
 ### AI-слой и перевод брифинга
 
-- Пакет `src/radar/ai/`: конфиг `config/ai.yaml`, OpenAI-совместимый клиент DeepSeek,
-  журнал `mod_ai_calls` и кэш переводов `mod_ai_translations` (миграции модуля `ai`).
-- Секрет не хранится в YAML: ключ читается из переменной окружения `DEEPSEEK_API_KEY`
-  (`api_key_env`), задаётся в `/opt/radar/.env`.
+- Пакет `src/radar/ai/`: конфиг `config/ai.yaml`, OpenAI-совместимый клиент **OpenCode Go**
+  (`https://opencode.ai/inference/go/openai/v1`), журнал `mod_ai_calls` и кэш переводов
+  `mod_ai_translations` (миграции модуля `ai`).
+- Секрет не хранится в YAML: ключ воркспейса `oc_sk_...` читается из переменной окружения
+  `OPENCODE_API_KEY` (`api_key_env`), задаётся в `/opt/radar/.env` (права `600`).
+  Ключ создаётся в OpenCode Console → API keys (права **Models only** / service account).
+- Клиент отправляет `User-Agent: Radar/0.1.0` и заголовок `x-opencode-session` со стабильным
+  ID на один батч перевода (требование Go для маршрутизации и prompt-cache).
+- Модели: `deepseek-v4.1-flash` (`fast_model`, перевод) и `deepseek-v4-pro` (`strong_model`,
+  зарезервирована под будущий `deep`).
 - Бюджет: `monthly_budget_usd` (10) и `daily_budget_usd` (1); при превышении или ошибке
   API перевод пропускается, заметка создаётся на оригинальном языке (fallback).
 - `brief.daily` и `brief.weekly` переводят только отобранные пункты (title/excerpt,
-  stack-алерты, патчи) батчем через `fast_model` (`deepseek-flash`), сохраняя ссылки и
-  структуру Markdown; повторные тексты берутся из кэша. `strong_model` (`deepseek-v4-pro`)
-  зарезервирована для будущего `deep`.
-- Параметры цен/моделей/бюджета — в `config/ai.yaml`; при отсутствии ключа перевод
-  отключается автоматически.
+  stack-алерты, патчи) батчем; повторные тексты берутся из кэша.
+- Параметры цен/моделей/бюджета — в `config/ai.yaml`; чтобы переключиться на DeepSeek
+  Platform, достаточно изменить `base_url`, `api_key_env`, модели и `session_header: null`.
+  При отсутствии ключа перевод отключается автоматически.
 
 ### `feedback` — реакции и веса
 

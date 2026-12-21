@@ -36,26 +36,30 @@ def test_ai_config_defaults_validation_and_loading(
 ) -> None:
     cfg = AiConfig()
     assert cfg.enabled is True
-    assert cfg.base_url == "https://api.deepseek.com"
-    assert cfg.api_key_env == "DEEPSEEK_API_KEY"
-    assert cfg.fast_model == "deepseek-flash"
+    assert cfg.base_url == "https://opencode.ai/inference/go/openai/v1"
+    assert cfg.api_key_env == "OPENCODE_API_KEY"
+    assert cfg.fast_model == "deepseek-v4.1-flash"
     assert cfg.strong_model == "deepseek-v4-pro"
+    assert cfg.user_agent == "Radar/0.1.0"
+    assert cfg.session_header == "x-opencode-session"
     assert cfg.monthly_budget_usd == 10.0
     assert cfg.daily_budget_usd == 1.0
-    assert cfg.model_for("fast") == "deepseek-flash"
+    assert cfg.model_for("fast") == "deepseek-v4.1-flash"
     assert cfg.model_for("strong") == "deepseek-v4-pro"
     assert cfg.prices_for("fast") == (0.30, 1.20)
     assert cfg.prices_for("strong") == (1.32, 3.96)
 
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     assert cfg.api_key() is None
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "  secret-test-key  ")
+    monkeypatch.setenv("OPENCODE_API_KEY", "  secret-test-key  ")
     assert cfg.api_key() == "secret-test-key"
 
     for bad in (
         {"unknown": 1},
         {"base_url": "ftp://example.com"},
         {"api_key_env": "bad-name"},
+        {"session_header": "bad header"},
+        {"user_agent": " "},
         {"monthly_budget_usd": -1},
         {"daily_budget_usd": -1},
         {"max_output_tokens": 10},
@@ -67,7 +71,8 @@ def test_ai_config_defaults_validation_and_loading(
     # Missing file in the test cwd uses safe defaults (API key still from env).
     monkeypatch.delenv("RADAR_AI_CONFIG", raising=False)
     default = load_ai_config()
-    assert default.fast_model == "deepseek-flash" and default.api_key() == "secret-test-key"
+    assert default.fast_model == "deepseek-v4.1-flash"
+    assert default.api_key() == "secret-test-key"
 
     config_path = tmp_path / "ai.yaml"
     config_path.write_text(
@@ -129,7 +134,7 @@ def _echo_transport(
 async def test_ai_client_translates_caches_and_logs_cost(
     ai_db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
     config = AiConfig(
         base_url="https://ai.test",
         fast_model="test-fast",
@@ -148,6 +153,8 @@ async def test_ai_client_translates_caches_and_logs_cost(
     url, payload, headers = calls[0]
     assert url == "https://ai.test/chat/completions"
     assert headers["authorization"] == "Bearer test-key"
+    assert headers["user-agent"] == "Radar/0.1.0"
+    assert headers["x-opencode-session"].startswith("radar-testmod-")
     assert payload["model"] == "test-fast"
     assert payload["temperature"] == 0
     assert "Translate" in payload["messages"][0]["content"]
@@ -183,13 +190,13 @@ async def test_ai_client_budget_and_fallback_paths(
     ai_db: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # No key => skipped without any HTTP call.
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     no_key = AiClient(AiConfig(), ai_db, module="testmod")
     skipped = await no_key.translate_texts(["Hello"], now=T0)
     assert skipped.skipped_reason == "no_api_key"
     assert skipped.translations == {}
 
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
     calls = 0
 
     def http_error(request: httpx.Request) -> httpx.Response:

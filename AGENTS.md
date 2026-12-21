@@ -66,4 +66,4 @@ Core состоит из пяти подсистем: **сбор, хранени
 - `src/radar/modules/stack/` — M9: «Мой стек» (`_stack-*.md`), сопоставление с `raw_items`, EOL по `endoflife.date`, алерты в `stack_*_v1` и `_machine/stack.md`; `brief` показывает блоки действий и патчи стека.
 - `src/radar/modules/feedback/` — M10: разбор `#radar/up|noise|follow` из дневных заметок без их изменения, веса тем/источников, `_machine/feedback.md`; `brief` учитывает веса, `brief.weekly` строит недельный обзор.
 - `constraints.txt` — зафиксированные версии зависимостей для Docker-сборки.
-- `src/radar/ai/` + `src/radar/modules/ai/` — AI-слой: DeepSeek-клиент (`config/ai.yaml`, ключ из `DEEPSEEK_API_KEY`), бюджет и журнал `mod_ai_calls`, кэш переводов; `brief` переводит заголовки/выдержки/алерты через `fast_model` с fallback на оригинал.
+- `src/radar/ai/` + `src/radar/modules/ai/` — AI-слой: OpenAI-совместимый клиент OpenCode Go (`config/ai.yaml`, ключ `OPENCODE_API_KEY`, `x-opencode-session`, `User-Agent`), бюджет и журнал `mod_ai_calls`, кэш переводов; `brief` переводит заголовки/выдержки/алерты через `deepseek-v4.1-flash` с fallback на оригинал.

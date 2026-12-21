@@ -41,7 +41,7 @@ def _ai_db(database: Database, tmp_path: Path) -> Database:
 
 
 def _client(db: Database, monkeypatch, requests_seen: list[dict[str, object]]) -> AiClient:
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
+    monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
 
     def handler(request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
@@ -194,7 +194,7 @@ async def test_translate_brief_inputs_without_api_key_keeps_originals(
     monkeypatch,  # type: ignore[no-untyped-def]
 ) -> None:
     db = _ai_db(database, tmp_path)
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
     monkeypatch.delenv("RADAR_AI_CONFIG", raising=False)
     story = _story()
     stories, actions, plan, patches, report = await translate_brief_inputs(
