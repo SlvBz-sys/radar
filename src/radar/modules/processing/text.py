@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import logging
 import re
 import unicodedata
 import warnings
@@ -137,6 +138,9 @@ def _trafilatura_extract(markup: str) -> str | None:
             import trafilatura
     except ImportError:  # pragma: no cover - dependency is declared, defensive fallback
         return None
+    # trafilatura emits ERROR logs for harmless short feed fragments; the structured radar
+    # log must stay clean, so library diagnostics are disabled for this process.
+    logging.getLogger("trafilatura").setLevel(logging.CRITICAL)
     try:
         return trafilatura.extract(
             markup,
@@ -158,7 +162,9 @@ def clean_html_text(raw: str | None, *, max_chars: int) -> str:
     looks_like_html = HTML_TAG_RE.search(source) is not None
     cleaned = ""
     if looks_like_html:
-        extracted = _trafilatura_extract(source)
+        # Short RSS snippets are handled faster and more faithfully by the stdlib fallback;
+        # trafilatura is used for substantial HTML article bodies.
+        extracted = _trafilatura_extract(source) if len(source) >= 400 else None
         if extracted and extracted.strip():
             cleaned = extracted
         else:

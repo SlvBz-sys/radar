@@ -340,6 +340,7 @@ async def _write_sources_status_note(
     sources = SourcesRepo(ctx.db).list()
     report_ctx = _sync_report_context(outcome.report)
     signature_payload: dict[str, Any] = {
+        "template_version": 2,
         "note_path": str(ctx.config.sources_note),
         "note_error": outcome.error,
         "report": report_ctx,

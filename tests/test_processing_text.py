@@ -48,6 +48,7 @@ def test_clean_html_text_strips_markup_scripts_and_limits_length() -> None:
         "<script>alert('bad')</script></body></html>"
     )
     cleaned = clean_html_text(html, max_chars=200)
+    assert "Proxmox VE 9.0" in cleaned
     assert "New LXC" in cleaned
     assert "ZFS support" in cleaned
     assert "<" not in cleaned
