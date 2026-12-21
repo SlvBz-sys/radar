@@ -479,7 +479,7 @@ async def research_request(
             ),
             mode="fast",
             operation="deep_verify",
-            max_output_tokens=2000,
+            max_output_tokens=4000,
             now=now,
         )
         spent += verifier.cost_usd
