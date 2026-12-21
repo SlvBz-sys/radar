@@ -380,6 +380,7 @@ async def test_handle_sync_sources_writes_status_note_only_on_change(
     assert "- pending removals: none" in text
     assert "- **hn** — ok, enabled=yes, failures=0, last_success=never" in text
     assert "- **gh** — ok, enabled=yes, failures=0, last_success=never" in text
+    assert "\n- **hn**" in text and "\n- **gh**" in text
 
     row = ArtifactsRepo(database).get(SOURCES_STATUS_NOTE_PATH)
     assert row is not None

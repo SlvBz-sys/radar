@@ -20,8 +20,8 @@ This machine file is rewritten automatically; edit `{{ note_path }}` instead.
 {% endif %}
 {% if pending_removals %}
 - pending removals (disabled after {{ grace_scans }} valid scans):
-{% for item in pending_removals %}
-  - `{{ item.id }}` — scan {{ item.count }}/{{ grace_scans }}
+{% for item in pending_removals %}- `{{ item.id }}` — scan {{ item.count }}/{{ grace_scans }}
+
 {% endfor %}
 {% else %}
 - pending removals: none
@@ -30,6 +30,7 @@ This machine file is rewritten automatically; edit `{{ note_path }}` instead.
 ## Sources
 {% if sources %}
 {% for source in sources %}- **{{ source.id }}** — {{ source.status }}, enabled={{ 'yes' if source.enabled else 'no' }}, failures={{ source.consecutive_failures }}, last_success={{ (source.last_success_at | utc) or 'never' }}{% if source.last_error %}, error={{ source.last_error | truncate(160) }}{% endif %}
+
 {% endfor %}
 {% else %}
 - none configured
