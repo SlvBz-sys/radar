@@ -582,6 +582,76 @@ async def test_stack_update_builds_inventory_alerts_and_status_note(
     assert "Invalid YAML" in status2
 
 
+async def test_stack_ignores_body_only_and_digest_false_positives(
+    settings: Settings,
+    stack_db: Database,
+    stack_module: Any,
+    tmp_path: Path,
+) -> None:
+    cfg = _seed_sources(settings, stack_db, tmp_path)
+    _write_stack_file(
+        settings,
+        "_stack-homelab.md",
+        {
+            "items": [
+                {
+                    "name": "Proxmox VE",
+                    "version": "9.3.1",
+                    "track": ["releases", "eol", "regressions", "deprecations"],
+                }
+            ]
+        },
+    )
+    _write_stack_file(
+        settings,
+        "_stack-devops.md",
+        {
+            "items": [
+                {"name": "Debian", "version": "13", "track": ["releases", "eol", "regressions"]}
+            ]
+        },
+    )
+    # Release note mentions "security" only in the body and describes an older version.
+    _add_raw(
+        stack_db,
+        source_id="proxmox-forum",
+        external_id="false-patch",
+        title="Proxmox VE 9.3 released!",
+        summary=(
+            "Proxmox VE 9.3 expands security capabilities and includes patches. "
+            "Proxmox VE 9.3 is based on Debian 13.8."
+        ),
+        url="https://forum.proxmox.com/threads/false-patch",
+        published_at=T0 - timedelta(hours=2),
+    )
+    # Risk words appear only in the body of a title without a risk signal.
+    _add_raw(
+        stack_db,
+        source_id="src",
+        external_id="false-regression",
+        title="Mirror the zfs boot drive on CachyOS",
+        summary="I run Proxmox VE and hit a kernel panic regression; the system fails to boot.",
+        url="https://example.com/false-regression",
+        published_at=T0 - timedelta(hours=3),
+    )
+    # A generic digest headline without the product in the title must not patch Debian.
+    _add_raw(
+        stack_db,
+        source_id="src",
+        external_id="false-digest",
+        title="Security updates for Friday",
+        summary="Security updates have been issued by Debian for dropbear and openssl.",
+        url="https://example.com/security-digest",
+        published_at=T0 - timedelta(hours=4),
+    )
+
+    ctx = _context(cfg, stack_db, stack_module)
+    await _run(stack_module, ctx)
+    summary = StackRepo(stack_db).load_summary()
+    assert summary.inventory_count == 2
+    assert summary.alerts == ()
+
+
 async def test_stack_missing_notes_and_no_network_without_items(
     settings: Settings,
     stack_db: Database,

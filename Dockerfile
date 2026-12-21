@@ -11,12 +11,12 @@ WORKDIR /app
 RUN groupadd --system --gid 1000 radar \
     && useradd --system --uid 1000 --gid radar --home-dir /app --shell /usr/sbin/nologin radar
 
-COPY pyproject.toml README.md ./
+COPY pyproject.toml constraints.txt README.md ./
 COPY src ./src
 COPY migrations ./migrations
 COPY config ./config
 
-RUN python -m pip install --no-cache-dir . \
+RUN python -m pip install --no-cache-dir --constraint constraints.txt . \
     && mkdir -p /data /vault \
     && chown -R radar:radar /data /vault /app
 

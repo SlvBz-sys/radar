@@ -17,6 +17,8 @@ def test_dockerfile_is_non_root_and_runs_migrations_then_serve() -> None:
     assert 'VOLUME ["/data", "/vault"]' in text
     assert 'CMD ["sh", "-c", "radar db upgrade && exec radar serve"]' in text
     assert "PYTHONDONTWRITEBYTECODE=1" in text
+    assert "--constraint constraints.txt" in text
+    assert (REPO_ROOT / "constraints.txt").is_file()
 
 
 def test_compose_service_is_hardened_and_has_healthcheck() -> None:
@@ -91,7 +93,14 @@ def test_processing_module_assets_are_present_in_repo() -> None:
 
     brief = REPO_ROOT / "src" / "radar" / "modules" / "brief"
     assert (brief / "__init__.py").is_file()
+    assert (brief / "migrations" / "0001_brief_items.sql").is_file()
     assert (brief / "templates" / "daily.md.j2").is_file()
+    assert (brief / "templates" / "weekly.md.j2").is_file()
+
+    feedback = REPO_ROOT / "src" / "radar" / "modules" / "feedback"
+    assert (feedback / "__init__.py").is_file()
+    assert (feedback / "migrations" / "0001_feedback_init.sql").is_file()
+    assert (feedback / "templates" / "status.md.j2").is_file()
 
     stack = REPO_ROOT / "src" / "radar" / "modules" / "stack"
     assert (stack / "__init__.py").is_file()

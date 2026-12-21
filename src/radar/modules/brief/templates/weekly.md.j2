@@ -1,0 +1,47 @@
+# 🗓️ Радар · Итоги недели {{ week_label }}
+
+{{ date_range }}
+
+{% if not has_content %}
+За неделю пока нет данных для обзора.
+{% endif %}
+{% if stories %}
+## 📌 Главное за неделю
+
+{% for item in stories %}
+{{ loop.index }}. {{ item.link_md }}{{ '\n' }}   - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if risers %}
+## 📈 Темы: выросли
+
+{% for topic in risers %}- **{{ topic.label }}** — {{ topic.detail }}
+
+{% endfor %}
+{% endif %}
+{% if fallers %}
+## 📉 Темы: затихли
+
+{% for topic in fallers %}- **{{ topic.label }}** — {{ topic.detail }}
+
+{% endfor %}
+{% endif %}
+{% if stack_alerts %}
+## 🧱 Мой стек
+
+{% for alert in stack_alerts %}- {{ alert.icon }} {{ alert.link_md }} — {{ alert.reason }}{{ '\n' }}  - {{ alert.meta }}
+
+{% endfor %}
+{% endif %}
+{% if reactions or reaction_counts %}
+## 🤔 Обратная связь
+
+- up: {{ reaction_counts.get('up', 0) }} · noise: {{ reaction_counts.get('noise', 0) }} · follow: {{ reaction_counts.get('follow', 0) }}
+
+{% if reactions %}
+{% for item in reactions %}- {{ item.icon }} {{ item.link_md }} — {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% endif %}

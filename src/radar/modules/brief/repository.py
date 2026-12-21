@@ -12,6 +12,7 @@ from radar.core.timeutil import format_utc, parse_utc
 STORIES_QUERY = """
 SELECT
     s.story_id,
+    s.story_key,
     s.title,
     s.primary_url,
     s.primary_source_id,
@@ -67,6 +68,7 @@ class StackPatch:
 @dataclass(frozen=True, slots=True)
 class BriefStory:
     story_id: int
+    story_key: str
     title: str
     url: str | None
     source_id: str
@@ -98,9 +100,80 @@ def _parse_time(value: object, field_name: str) -> datetime:
     return parse_utc(value)
 
 
+@dataclass(frozen=True, slots=True)
+class BriefItemRecord:
+    section: str
+    story_key: str
+    story_id: int
+    title: str
+    url: str | None
+    source_id: str
+    topic_id: str | None
+    contour: str | None
+
+
+class FeedbackWeightsRepo:
+    """Optional read access to feedback weight tables (absent when feedback is disabled)."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def topic_weights(self) -> dict[str, float]:
+        with self._db.read() as conn:
+            if not _has_schema_object(conn, "table", "mod_feedback_topic_weights"):
+                return {}
+            rows = conn.execute(
+                "SELECT topic_id, weight FROM mod_feedback_topic_weights"
+            ).fetchall()
+        return {str(row["topic_id"]): float(row["weight"]) for row in rows}
+
+    def source_weights(self) -> dict[str, float]:
+        with self._db.read() as conn:
+            if not _has_schema_object(conn, "table", "mod_feedback_source_weights"):
+                return {}
+            rows = conn.execute(
+                "SELECT source_id, weight FROM mod_feedback_source_weights"
+            ).fetchall()
+        return {str(row["source_id"]): float(row["weight"]) for row in rows}
+
+
 class BriefRepo:
     def __init__(self, db: Database) -> None:
         self._db = db
+
+    def replace_brief_items(
+        self,
+        *,
+        note_path: str,
+        date_iso: str,
+        items: list[BriefItemRecord],
+        now: datetime,
+    ) -> None:
+        now_s = format_utc(now)
+        with self._db.write() as conn:
+            conn.execute("DELETE FROM mod_brief_items WHERE note_path = ?", (note_path,))
+            conn.executemany(
+                "INSERT INTO mod_brief_items ("
+                "note_path, date_iso, section, story_key, story_id, title, url, source_id, "
+                "topic_id, contour, created_at"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        note_path,
+                        date_iso,
+                        item.section,
+                        item.story_key,
+                        item.story_id,
+                        item.title,
+                        item.url,
+                        item.source_id,
+                        item.topic_id,
+                        item.contour,
+                        now_s,
+                    )
+                    for item in items
+                ],
+            )
 
     def load_recent_stories(self, *, cutoff: datetime) -> list[BriefStory]:
         with self._db.read() as conn:
@@ -110,6 +183,7 @@ class BriefRepo:
             stories.append(
                 BriefStory(
                     story_id=int(row["story_id"]),
+                    story_key=str(row["story_key"]),
                     title=str(row["title"]),
                     url=_optional_str(row["primary_url"]),
                     source_id=str(row["primary_source_id"]),

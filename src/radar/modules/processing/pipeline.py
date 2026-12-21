@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
@@ -84,9 +85,12 @@ def rebuild_active_layer(
             )
             for index, member in enumerate(cluster.members)
         )
+        first_member_id = min(member.raw_item_id for member in cluster.members)
+        story_key = hashlib.sha256(f"story:{first_member_id}".encode()).hexdigest()
         stories.append(
             StoryRecord(
                 id=cluster.id,
+                story_key=story_key,
                 title=score.title,
                 primary_raw_item_id=score.primary_raw_item_id,
                 primary_topic_id=score.primary_topic_id,

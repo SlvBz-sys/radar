@@ -19,6 +19,19 @@ from .text import (
     tokenize,
 )
 
+BOILERPLATE_TEXTS = frozenset(
+    {
+        "comments",
+        "comment",
+        "read more",
+        "continue reading",
+        "click here",
+        "permalink",
+        "link",
+        "source",
+    }
+)
+
 
 def _payload_fallback_text(raw_payload: str) -> str:
     try:
@@ -60,6 +73,8 @@ def extract_document(
     if body_source is None:
         body_source = _payload_fallback_text(raw.raw_payload)
     clean_text = clean_html_text(body_source, max_chars=config.max_text_chars)
+    if clean_text.casefold() in BOILERPLATE_TEXTS:
+        clean_text = ""
 
     title_tokens = tokenize(title_clean, stopwords)
     body_tokens = tokenize(clean_text, stopwords)

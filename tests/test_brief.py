@@ -63,6 +63,9 @@ def brief_db(database: Database) -> Database:
     proc_module = build_processing({})
     assert proc_module.migrations_dir is not None
     apply_pending(database, proc_module.migrations_dir, scope="module:processing")
+    brief_module = build_brief({})
+    assert brief_module.migrations_dir is not None
+    apply_pending(database, brief_module.migrations_dir, scope="module:brief")
     return database
 
 
@@ -165,12 +168,14 @@ def _add_story(
         )
         conn.execute(
             "INSERT INTO mod_processing_stories ("
-            "id, state, title, primary_raw_item_id, primary_topic_id, contour, language, "
-            "first_seen_at, last_seen_at, item_count, unique_item_count, duplicate_count, "
-            "source_count, score, velocity, score_breakdown_json, created_at, updated_at"
-            ") VALUES (?, 'active', ?, ?, ?, ?, 'en', ?, ?, ?, ?, ?, ?, ?, 0.1, '{}', ?, ?)",
+            "id, story_key, state, title, primary_raw_item_id, primary_topic_id, contour, "
+            "language, first_seen_at, last_seen_at, item_count, unique_item_count, "
+            "duplicate_count, source_count, score, velocity, score_breakdown_json, "
+            "created_at, updated_at"
+            ") VALUES (?, ?, 'active', ?, ?, ?, ?, 'en', ?, ?, ?, ?, ?, ?, ?, 0.1, '{}', ?, ?)",
             (
                 story_id,
+                f"key-{story_id}",
                 title,
                 raw_id,
                 topic_id,
@@ -229,7 +234,7 @@ def _story(
     score: float,
     source_count: int = 1,
     trend: float = 0.0,
-    text: str = "Excerpt text",
+    text: str = "Excerpt text for the story",
     url: str | None = "https://example.com/story",
     last_seen: datetime | None = None,
     duplicates: int = 0,
@@ -237,6 +242,7 @@ def _story(
     seen = last_seen if last_seen is not None else T0 - timedelta(hours=1)
     return BriefStory(
         story_id=story_id,
+        story_key=f"key-{story_id}",
         title=title,
         url=url,
         source_id="src",
@@ -293,24 +299,37 @@ def test_brief_config_defaults_validation_and_module_contract() -> None:
 
     module = build_brief({"cron": "30 6 * * 1-5", "timezone": "UTC"})
     assert module.name == "brief"
-    assert module.migrations_dir is None
+    assert module.migrations_dir is not None
+    assert (module.migrations_dir / "0001_brief_items.sql").is_file()
     assert module.templates_dir is not None and (module.templates_dir / "daily.md.j2").is_file()
-    assert len(module.handlers) == 1
-    handler = module.handlers[0]
-    assert handler.type == "brief.daily"
+    assert len(module.handlers) == 2
+    handlers = {spec.type: spec for spec in module.handlers}
+    assert set(handlers) == {"brief.daily", "brief.weekly"}
+    handler = handlers["brief.daily"]
     assert handler.concurrency_group == "default"
     assert handler.timeout_seconds == 60
     with pytest.raises(ValidationError):
         handler.payload_model.model_validate({"date": "2026-12-21"})
-    assert len(module.schedules) == 1
-    schedule = module.schedules[0]
-    assert schedule.id == "brief.daily"
+    weekly_handler = handlers["brief.weekly"]
+    assert weekly_handler.concurrency_group == "default"
+    with pytest.raises(ValidationError):
+        weekly_handler.payload_model.model_validate({"week": "2026-W52"})
+    assert len(module.schedules) == 2
+    schedules = {spec.id: spec for spec in module.schedules}
+    assert set(schedules) == {"brief.daily", "brief.weekly"}
+    schedule = schedules["brief.daily"]
     assert schedule.job_type == "brief.daily"
     assert schedule.kind == "cron"
     assert schedule.cron == "30 6 * * 1-5"
     assert schedule.timezone == "UTC"
     assert schedule.misfire_policy == "coalesce"
     assert schedule.grace_seconds == 3600
+    weekly_schedule = schedules["brief.weekly"]
+    assert weekly_schedule.job_type == "brief.weekly"
+    assert weekly_schedule.kind == "cron"
+    assert weekly_schedule.cron == "0 7 * * 0"
+    assert weekly_schedule.timezone == "UTC"
+    assert weekly_schedule.grace_seconds == 3600
 
 
 def test_brief_selection_sections_limits_and_rotation() -> None:
@@ -468,12 +487,53 @@ def test_brief_selection_sections_limits_and_rotation() -> None:
     assert empty.patches == ()
 
 
+def test_brief_selection_uses_feedback_weights() -> None:
+    cfg = BriefConfig(ai_limit=1)
+    stories = [
+        _story(
+            1,
+            title="Story A",
+            contour="ai",
+            topic_id="ai-models",
+            topic_label="Модели",
+            score=80.0,
+            url="https://example.com/a",
+        ),
+        _story(
+            2,
+            title="Story B",
+            contour="ai",
+            topic_id="ai-tools",
+            topic_label="Инструменты",
+            score=70.0,
+            url="https://example.com/b",
+        ),
+    ]
+    default = build_brief_content(stories, now=T0, config=cfg)
+    assert [item.story_id for item in default.ai] == [1]
+    weighted = build_brief_content(
+        stories,
+        now=T0,
+        config=cfg,
+        topic_weights={"ai-models": 0.5, "ai-tools": 1.2},
+        source_weights={"src": 1.0},
+    )
+    assert [item.story_id for item in weighted.ai] == [2]
+    assert weighted.ai[0].title == "Story B"
+
+
 def test_brief_text_helpers() -> None:
-    assert make_excerpt("  one   two\nthree  ", 100) == "one two three"
+    text = "  Meaningful summary   with\nmultiple words  "
+    assert make_excerpt(text, 100) == "Meaningful summary with multiple words"
     long = make_excerpt("word " * 50, 25)
     assert long.endswith("…")
     assert len(long) <= 26
     assert make_excerpt("", 50) == ""
+    assert make_excerpt("Comments", 50) == ""
+    assert make_excerpt("Short text", 50) == ""
+    assert make_excerpt("This is a meaningful summary sentence", 50) == (
+        "This is a meaningful summary sentence"
+    )
     assert escape_markdown_text("[a]*b*_c_ `d` \\e") == "\\[a\\]\\*b\\*\\_c\\_ \\`d\\` \\\\e"
     assert format_russian_date(datetime(2026, 1, 5, tzinfo=UTC).date()) == "5 января 2026"
     assert format_russian_date(datetime(2026, 12, 21, tzinfo=UTC).date()) == "21 декабря 2026"
@@ -550,6 +610,24 @@ async def test_brief_handler_creates_note_and_is_write_once(
     assert target.is_file()
     text = target.read_text(encoding="utf-8")
     assert "type: radar-brief\ngenerator: brief\nowner: module:brief\ndate: " in text
+    with brief_db.read() as conn:
+        brief_items = conn.execute(
+            "SELECT note_path, section, story_key, title, source_id, topic_id, contour "
+            "FROM mod_brief_items ORDER BY id"
+        ).fetchall()
+    assert len(brief_items) == 3
+    by_title = {str(row["title"]): row for row in brief_items}
+    assert "OpenAI releases GPT-5 with reasoning" in by_title
+    gpt_item = by_title["OpenAI releases GPT-5 with reasoning"]
+    assert gpt_item["note_path"] == "2026-12-21.md"
+    assert gpt_item["section"] == "ai"
+    assert gpt_item["story_key"] == "key-10"
+    assert gpt_item["source_id"] == "src"
+    assert gpt_item["topic_id"] == "ai-models"
+    assert gpt_item["contour"] == "ai"
+    assert by_title["Proxmox VE 9.0 released with LXC features"]["section"] == "contour"
+    assert by_title["Dev tool emerging signal"]["section"] == "weak"
+    assert gpt_item["story_key"]
     assert "generated_at: '2026-12-21T04:00:00.000000Z'" in text
     assert "# ☀️ Радар · 21 декабря 2026" in text
     assert "## 🤖 AI" in text
@@ -748,6 +826,10 @@ async def test_brief_after_real_processing_pipeline(
     tmp_path: Path,
 ) -> None:
     proc_module = build_processing({"story_window_hours": 48})
+    proc_migrations = proc_module.migrations_dir
+    assert proc_migrations is not None
+    apply_pending(brief_db, proc_migrations, scope="module:processing")
+    # brief_db already has brief migration applied by the fixture.
     assert proc_module.templates_dir is not None
     cfg = _seed_source(settings, brief_db, tmp_path)
     for idx, (title, summary, url, published) in enumerate(
@@ -833,6 +915,8 @@ async def test_brief_schedule_integrates_with_bootstrap(
     registry = build_registry(loaded)
     assert registry.get("brief.daily") is not None
     assert registry.get("brief.daily").concurrency_group == "default"
+    assert registry.get("brief.weekly") is not None
+    assert registry.get("brief.weekly").concurrency_group == "default"
     seed_schedules(brief_db, loaded.schedules(), now=T0)
     schedule = SchedulesRepo(brief_db).get("brief.daily")
     assert schedule is not None
@@ -841,3 +925,9 @@ async def test_brief_schedule_integrates_with_bootstrap(
     assert schedule.cron_expr == "0 7 * * *"
     assert schedule.timezone == "Europe/Moscow"
     assert schedule.enabled is True
+    weekly_schedule = SchedulesRepo(brief_db).get("brief.weekly")
+    assert weekly_schedule is not None
+    assert weekly_schedule.owner == "module:brief"
+    assert weekly_schedule.cron_expr == "0 7 * * 0"
+    assert weekly_schedule.timezone == "Europe/Moscow"
+    assert weekly_schedule.enabled is True

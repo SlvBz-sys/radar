@@ -15,7 +15,9 @@ from radar.core.timeutil import format_utc
 
 from .config import BriefConfig
 from .repository import (
+    BriefItemRecord,
     BriefRepo,
+    FeedbackWeightsRepo,
     StackAction,
     StackBriefRepo,
     StackPatch,
@@ -59,6 +61,7 @@ async def handle_brief_daily(
         stack_actions = tuple(stack_repo.load_actions("act", limit=config.stack_actions_limit))
         stack_plan = tuple(stack_repo.load_actions("plan", limit=config.stack_plan_limit))
         stack_patches = tuple(stack_repo.load_patches(limit=config.stack_patches_limit))
+    feedback_repo = FeedbackWeightsRepo(ctx.db)
     content = build_brief_content(
         stories,
         now=now,
@@ -67,6 +70,8 @@ async def handle_brief_daily(
         stack_plan=stack_plan,
         stack_patches=stack_patches,
         stack_inventory_present=stack_inventory_present,
+        topic_weights=feedback_repo.topic_weights(),
+        source_weights=feedback_repo.source_weights(),
     )
     local_date = now.astimezone(ZoneInfo(config.timezone)).date()
     if local_date.isoformat() != content.date_iso:
@@ -109,6 +114,32 @@ async def handle_brief_daily(
         )
         ctx.set_progress(percent=100, message="brief already exists")
         return
+
+    items: list[BriefItemRecord] = []
+    for section, selected in (
+        ("ai", content.ai),
+        ("contour", content.contour_items),
+        ("weak", content.weak_signal),
+    ):
+        for item in selected:
+            items.append(
+                BriefItemRecord(
+                    section=section,
+                    story_key=item.story_key,
+                    story_id=item.story_id,
+                    title=item.title,
+                    url=item.url,
+                    source_id=item.source_id,
+                    topic_id=item.topic_id,
+                    contour=item.contour,
+                )
+            )
+    repo.replace_brief_items(
+        note_path=path,
+        date_iso=content.date_iso,
+        items=items,
+        now=now,
+    )
 
     ctx.log.info(
         "daily brief created: %s (stack=%d/%d ai=%d contour=%d weak=%d patches=%d)",

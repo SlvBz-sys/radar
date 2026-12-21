@@ -5,6 +5,10 @@ from pathlib import Path
 import pytest
 
 from radar.core.errors import ConfigError
+from radar.modules.processing.config import ProcessingConfig
+from radar.modules.processing.extract import extract_document
+from radar.modules.processing.models import RawItem
+from radar.modules.processing.taxonomy import load_taxonomy
 from radar.modules.processing.text import (
     body_shingles,
     canonicalize_url,
@@ -116,6 +120,37 @@ def test_shingles_jaccard_and_mixed_similarity(stopwords: frozenset[str]) -> Non
     assert body_shingles(("one", "two")) == frozenset({"one", "two"})
     assert sha256_hex("abc") == sha256_hex("abc")
     assert sha256_hex("abc") != sha256_hex("abd")
+
+
+def test_extract_document_drops_boilerplate_summary(
+    stopwords: frozenset[str],
+) -> None:
+    from datetime import UTC, datetime
+
+    taxonomy = load_taxonomy(MODULE_DIR / "taxonomy.yaml", stopwords)
+    raw = RawItem(
+        id=1,
+        source_id="hn",
+        external_id="e1",
+        url="https://news.ycombinator.com/item?id=1",
+        title="Proxmox VE 9.3 released",
+        summary='<a href="https://news.ycombinator.com/item?id=1">Comments</a>',
+        author=None,
+        published_at=datetime(2026, 12, 21, 4, 0, tzinfo=UTC),
+        first_seen_at=datetime(2026, 12, 21, 4, 0, tzinfo=UTC),
+        revision=1,
+        raw_payload="{}",
+    )
+    doc = extract_document(
+        raw,
+        source_tags=("homelab",),
+        taxonomy=taxonomy,
+        stopwords=stopwords,
+        config=ProcessingConfig(),
+        now=datetime(2026, 12, 21, 4, 0, tzinfo=UTC),
+    )
+    assert doc.clean_text == ""
+    assert doc.title_clean == "Proxmox VE 9.3 released"
 
 
 def test_load_stopwords_errors(tmp_path: Path) -> None:

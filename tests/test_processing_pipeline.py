@@ -212,9 +212,10 @@ async def test_processing_story_view_exposes_primary_text(
     await _run(proc_module, ctx)
     with proc_db.read() as conn:
         row = conn.execute(
-            "SELECT primary_text FROM processing_stories_v1 WHERE title LIKE 'Proxmox%'"
+            "SELECT story_key, primary_text FROM processing_stories_v1 WHERE title LIKE 'Proxmox%'"
         ).fetchone()
     assert row is not None
+    assert isinstance(row["story_key"], str) and len(row["story_key"]) == 64
     assert "LXC and ZFS improvements" in str(row["primary_text"])
     assert "<p>" not in str(row["primary_text"])
 

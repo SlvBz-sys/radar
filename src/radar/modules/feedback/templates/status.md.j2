@@ -1,0 +1,34 @@
+# Feedback
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically by the feedback module.
+
+- notes scanned: {{ summary.notes_scanned }}
+- reactions total: {{ summary.reactions_total }} (up={{ summary.up_total }}, noise={{ summary.noise_total }}, follow={{ summary.follow_total }})
+- topics with reactions: {{ summary.topics_tracked }}
+- sources with reactions: {{ summary.sources_tracked }}
+- weights: up={{ up_weight }}, follow={{ follow_weight }}, noise={{ noise_weight }}, bounds={{ min_weight }}..{{ max_weight }}
+
+{% if summary.note_errors %}
+## Errors
+{% for error in summary.note_errors %}- {{ error }}
+
+{% endfor %}
+{% endif %}
+## Topic weights
+{% if summary.top_topics %}
+{% for topic in summary.top_topics %}- `{{ topic[0] }}` — weight {{ '%.2f' | format(topic[1]) }} (up={{ topic[2] }}, noise={{ topic[3] }}, follow={{ topic[4] }})
+
+{% endfor %}
+{% else %}
+- none yet
+{% endif %}
+
+## Source weights
+{% if summary.top_sources %}
+{% for source in summary.top_sources %}- `{{ source[0] }}` — weight {{ '%.2f' | format(source[1]) }} (up={{ source[2] }}, noise={{ source[3] }}, follow={{ source[4] }})
+
+{% endfor %}
+{% else %}
+- none yet
+{% endif %}

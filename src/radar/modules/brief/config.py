@@ -28,6 +28,7 @@ class BriefConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     cron: str = "0 7 * * *"
+    weekly_cron: str = "0 7 * * 0"
     timezone: str = "Europe/Moscow"
     lookback_hours: int = Field(default=24, ge=1, le=168)
     ai_limit: int = Field(default=3, ge=0, le=20)
@@ -40,6 +41,10 @@ class BriefConfig(BaseModel):
     stack_actions_limit: int = Field(default=5, ge=0, le=20)
     stack_plan_limit: int = Field(default=3, ge=0, le=20)
     stack_patches_limit: int = Field(default=5, ge=0, le=20)
+    weekly_stories_limit: int = Field(default=5, ge=0, le=20)
+    weekly_topics_limit: int = Field(default=5, ge=0, le=20)
+    weekly_stack_limit: int = Field(default=5, ge=0, le=20)
+    weekly_feedback_limit: int = Field(default=10, ge=0, le=50)
     patch_topics: list[str] = Field(default_factory=lambda: ["patches"])
     contour_by_weekday: list[str] = Field(default_factory=lambda: list(DEFAULT_CONTOUR_BY_WEEKDAY))
 
@@ -52,7 +57,7 @@ class BriefConfig(BaseModel):
             raise ValueError(f"Unknown timezone: {value!r}") from exc
         return value
 
-    @field_validator("cron")
+    @field_validator("cron", "weekly_cron")
     @classmethod
     def _validate_cron(cls, value: str) -> str:
         expression = value.strip()

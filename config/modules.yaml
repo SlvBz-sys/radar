@@ -5,6 +5,7 @@ enabled:
   - processing
   - stack
   - brief
+  - feedback
 config:
   processing:
     interval_seconds: 900
@@ -19,6 +20,7 @@ config:
     status_note: true
   brief:
     cron: "0 7 * * *"
+    weekly_cron: "0 7 * * 0"
     timezone: Europe/Moscow
     lookback_hours: 24
     ai_limit: 3
@@ -33,6 +35,19 @@ config:
     stack_actions_limit: 5
     stack_plan_limit: 3
     stack_patches_limit: 5
+    weekly_stories_limit: 5
+    weekly_topics_limit: 5
+    weekly_stack_limit: 5
+    weekly_feedback_limit: 10
+  feedback:
+    interval_seconds: 900
+    timezone: Europe/Moscow
+    up_weight: 0.10
+    follow_weight: 0.05
+    noise_weight: 0.15
+    min_weight: 0.5
+    max_weight: 1.5
+    status_note: true
   stack:
     interval_seconds: 1800
     timezone: Europe/Moscow

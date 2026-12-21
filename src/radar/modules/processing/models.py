@@ -93,6 +93,7 @@ class StoryMemberRecord:
 @dataclass(frozen=True, slots=True)
 class StoryRecord:
     id: int
+    story_key: str
     title: str
     primary_raw_item_id: int
     primary_topic_id: str | None

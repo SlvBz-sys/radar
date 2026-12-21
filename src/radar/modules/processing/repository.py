@@ -314,12 +314,14 @@ class ProcessingRepo:
             for story in stories:
                 conn.execute(
                     "INSERT INTO mod_processing_stories ("
-                    "id, state, title, primary_raw_item_id, primary_topic_id, contour, language, "
-                    "first_seen_at, last_seen_at, item_count, unique_item_count, duplicate_count, "
-                    "source_count, score, velocity, score_breakdown_json, created_at, updated_at"
-                    ") VALUES (?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "id, story_key, state, title, primary_raw_item_id, primary_topic_id, "
+                    "contour, language, first_seen_at, last_seen_at, item_count, "
+                    "unique_item_count, duplicate_count, source_count, score, velocity, "
+                    "score_breakdown_json, created_at, updated_at"
+                    ") VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         story.id,
+                        story.story_key,
                         story.title,
                         story.primary_raw_item_id,
                         story.primary_topic_id,

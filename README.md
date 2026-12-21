@@ -9,14 +9,15 @@
 
 ## Статус
 
-Реализованы **Core (M1–M6)**, модули **`processing` (M7)**, **`brief` (M8)** и **`stack`
-(M9)**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с
-write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка
-журнала), Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания
-модулей), детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности,
-версии и тренды), ежедневный утренний брифинг в Obsidian без ИИ и «Мой стек» с
-релизами/EOL/регрессиями/патчами/ценами API. Следующие бизнес-модули (`deep`, `samari`,
-`feedback`) подключаются отдельно через `config/modules.yaml`.
+Реализованы **Core (M1–M6)** и модули **`processing` (M7)**, **`brief` (M8)**, **`stack`
+(M9)**, **`feedback` (M10)**: каркас и миграции, asyncio-очередь и планировщик, сбор
+RSS/GitHub, formatter с write-once заметками, обслуживание (бэкапы, `integrity_check`,
+статус-заметка, очистка журнала), Docker-упаковка, каркас модулей (миграции, обработчики,
+шаблоны и расписания модулей), детерминированная обработка сырья (очистка, дубли, сюжеты,
+темы, сущности, версии и тренды), ежедневный и недельный брифинг в Obsidian без ИИ, «Мой
+стек» с релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
+`#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Следующие
+бизнес-модули (`deep`, `samari`) подключаются отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -87,7 +88,9 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
 | `processing.update` (модуль) | каждые 15 минут (`interval_seconds`) | извлекает новые/изменённые `raw_items`, пересобирает активные сюжеты, метрики тем и `_machine/processing.md`; группа `cpu` |
 | `stack.update` (модуль) | каждые 30 минут (`interval_seconds`) | читает `_stack-*.md`, сопоставляет стек с recent `raw_items` и endoflife.date, пишет `_machine/stack.md` |
-| `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` и `stack_*_v1` (write-once, без ИИ) |
+| `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` и `stack_*_v1` (write-once, без ИИ), журналирует пункты в `mod_brief_items` |
+| `brief.weekly` (модуль) | воскресенье 07:00 (`weekly_cron`) | создаёт `Radar/reviews/YYYY-Www.md` — недельный обзор тем, стека и обратной связи (write-once) |
+| `feedback.scan` (модуль) | каждые 15 минут (`interval_seconds`) | читает `#radar/up`, `#radar/noise`, `#radar/follow` из заметок брифинга и пересчитывает веса тем/источников; `_machine/feedback.md` |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -170,12 +173,33 @@ write-once `create_note`. Повторный запуск в тот же ден�
 скрываются; если новостей нет — короткая заметка с сообщением. Блок «Требует действия»
 появится после модуля `stack`.
 
-Параметры `config.brief`: `cron` (`"0 7 * * *"`), `timezone`, `lookback_hours` (24),
+Параметры `config.brief` (ежедневный): `cron` (`"0 7 * * *"`), `timezone`, `lookback_hours` (24),
 `ai_limit` (3), `contour_limit` (4), `weak_signal_limit` (2), `weak_signal_min_trend` (55),
 `weak_signal_max_sources` (2), `patches_limit` (5), `excerpt_chars` (180),
 `patch_topics` (`[patches]`), `contour_by_weekday` (7 контуров, Пн…Вс),
 `stack_actions_limit` (5), `stack_plan_limit` (3), `stack_patches_limit` (5).
-Ручной запуск: `radar jobs enqueue brief.daily`.
+Недельный обзор: `weekly_cron` (`"0 7 * * 0"`), `weekly_stories_limit` (5),
+`weekly_topics_limit` (5), `weekly_stack_limit` (5), `weekly_feedback_limit` (10);
+заметки `Radar/reviews/YYYY-Www.md`.
+Ручной запуск: `radar jobs enqueue brief.daily` / `radar jobs enqueue brief.weekly`.
+
+### `feedback` — реакции и веса
+
+Модуль читает ваши заметки **только на чтение** (файлы не изменяются). Теги на пунктах
+брифинга связываются с сюжетами через `mod_brief_items`:
+
+- `#radar/up` — полезно, повышает вес темы/источника;
+- `#radar/follow` — следить внимательнее, слабо повышает;
+- `#radar/noise` — шум, понижает вес.
+
+Формула веса: `clamp(1 + 0.10*up + 0.05*follow - 0.15*noise, 0.5, 1.5)`. Веса хранятся в
+`mod_feedback_topic_weights` / `mod_feedback_source_weights` (вьюхи
+`feedback_topic_weights_v1`, `feedback_source_weights_v1`) и умножают score сюжета при
+отборе в `brief`; недельный обзор показывает сводку реакций. Статус — `_machine/feedback.md`.
+
+Параметры `config.feedback`: `interval_seconds` (900), `timezone`, `up_weight` (0.10),
+`follow_weight` (0.05), `noise_weight` (0.15), `min_weight` (0.5), `max_weight` (1.5),
+`status_note` (true). Ручной запуск: `radar jobs enqueue feedback.scan`.
 
 ### `stack` — «Мой стек»
 
@@ -228,6 +252,7 @@ docker compose logs -f radar
 - Один контейнер `radar`: non-root UID/GID `1000:1000`, `read_only: true`, `tmpfs: /tmp`,
   тома `/data` (named volume `radar-data`) и `/vault` (bind-mount), `./config` — read-only.
 - Entrypoint: `radar db upgrade && exec radar serve`; healthcheck — `radar health` каждые 30 с.
+  Сборка зависимостей воспроизводимая: `pip install --constraint constraints.txt .`.
 - Логи — JSON в stdout, ротация `json-file` 10 МБ × 3; порты наружу не публикуются.
 - Обновление: свежий бэкап (`radar backup` или ночной) → `git pull` → `docker compose up -d --build`
   → `radar doctor` внутри контейнера (`docker compose exec radar radar doctor`).
@@ -265,6 +290,7 @@ src/radar/modules/      пакеты бизнес-модулей: build(config) 
 src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
 src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md
 src/radar/modules/stack/  M9: _stack-*.md inventory, matching, EOL client, alerts/status
+src/radar/modules/feedback/ M10: #radar/* reactions parser, hit-rate weights, status note
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки

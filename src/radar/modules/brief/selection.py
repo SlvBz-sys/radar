@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -55,6 +56,12 @@ _MARKDOWN_SPECIAL = re.compile(r"([\\\[\]*_`])")
 @dataclass(frozen=True, slots=True)
 class BriefItem:
     story_id: int
+    story_key: str
+    title: str
+    url: str | None
+    source_id: str
+    topic_id: str | None
+    contour: str | None
     link_md: str
     excerpt: str
     meta: str
@@ -102,7 +109,7 @@ def _link_md(title: str, url: str | None) -> str:
 
 def make_excerpt(text: str, max_chars: int) -> str:
     plain = " ".join(text.split())
-    if not plain:
+    if not plain or len(plain) < 25:
         return ""
     if len(plain) <= max_chars:
         return escape_markdown_text(plain)
@@ -142,8 +149,27 @@ def contour_icon(contour_id: str) -> str:
     return CONTOUR_ICONS.get(contour_id, "🧭")
 
 
-def _story_order(story: BriefStory) -> tuple[float, int, float, int]:
-    return (-story.score, -story.source_count, -story.last_seen_at.timestamp(), story.story_id)
+def _effective_score(
+    story: BriefStory,
+    topic_weights: Mapping[str, float],
+    source_weights: Mapping[str, float],
+) -> float:
+    topic_weight = topic_weights.get(story.topic_id, 1.0) if story.topic_id else 1.0
+    source_weight = source_weights.get(story.source_id, 1.0)
+    return story.score * topic_weight * source_weight
+
+
+def _story_order(
+    story: BriefStory,
+    topic_weights: Mapping[str, float],
+    source_weights: Mapping[str, float],
+) -> tuple[float, int, float, int]:
+    return (
+        -_effective_score(story, topic_weights, source_weights),
+        -story.source_count,
+        -story.last_seen_at.timestamp(),
+        story.story_id,
+    )
 
 
 def _make_item(story: BriefStory, config: BriefConfig, *, weak: bool = False) -> BriefItem:
@@ -160,6 +186,12 @@ def _make_item(story: BriefStory, config: BriefConfig, *, weak: bool = False) ->
         meta_parts.append(f"тренд темы {story.topic_trend_score:.0f}")
     return BriefItem(
         story_id=story.story_id,
+        story_key=story.story_key,
+        title=story.title,
+        url=story.url,
+        source_id=story.source_id,
+        topic_id=story.topic_id,
+        contour=story.contour,
         link_md=_link_md(story.title, story.url),
         excerpt=make_excerpt(story.primary_text, config.excerpt_chars),
         meta=" · ".join(meta_parts),
@@ -191,9 +223,16 @@ def build_brief_content(
     stack_plan: tuple[StackAction, ...] = (),
     stack_patches: tuple[StackPatch, ...] = (),
     stack_inventory_present: bool = False,
+    topic_weights: Mapping[str, float] | None = None,
+    source_weights: Mapping[str, float] | None = None,
 ) -> BriefContent:
     local_date = now.astimezone(ZoneInfo(config.timezone)).date()
-    ordered = sorted(stories, key=_story_order)
+    topic_weights = topic_weights or {}
+    source_weights = source_weights or {}
+    ordered = sorted(
+        stories,
+        key=lambda story: _story_order(story, topic_weights, source_weights),
+    )
     used: set[int] = set()
 
     ai_stories = [story for story in ordered if story.contour == "ai"]
@@ -216,7 +255,13 @@ def build_brief_content(
         and story.source_count <= config.weak_signal_max_sources
         and story.topic_trend_score >= config.weak_signal_min_trend
     ]
-    weak_candidates.sort(key=lambda story: (-story.topic_trend_score, -story.score, story.story_id))
+    weak_candidates.sort(
+        key=lambda story: (
+            -story.topic_trend_score,
+            -_effective_score(story, topic_weights, source_weights),
+            story.story_id,
+        )
+    )
     weak_selected = weak_candidates[: config.weak_signal_limit]
     used.update(story.story_id for story in weak_selected)
 

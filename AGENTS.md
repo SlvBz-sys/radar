@@ -62,3 +62,5 @@ Core состоит из пяти подсистем: **сбор, хранени
 - `src/radar/modules/processing/` — M7: детерминированная обработка (`trafilatura`, словари `taxonomy.yaml`/`stopwords.yaml`, миграция `mod_processing_*`, шаблон `_machine/processing.md`).
 - `src/radar/modules/brief/` — M8: шаблонный утренний брифинг `Radar/YYYY-MM-DD.md` без ИИ; расписание `brief.daily` (07:00), write-once запись.
 - `src/radar/modules/stack/` — M9: «Мой стек» (`_stack-*.md`), сопоставление с `raw_items`, EOL по `endoflife.date`, алерты в `stack_*_v1` и `_machine/stack.md`; `brief` показывает блоки действий и патчи стека.
+- `src/radar/modules/feedback/` — M10: разбор `#radar/up|noise|follow` из дневных заметок без их изменения, веса тем/источников, `_machine/feedback.md`; `brief` учитывает веса, `brief.weekly` строит недельный обзор.
+- `constraints.txt` — зафиксированные версии зависимостей для Docker-сборки.
