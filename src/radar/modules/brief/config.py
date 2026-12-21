@@ -45,6 +45,7 @@ class BriefConfig(BaseModel):
     weekly_topics_limit: int = Field(default=5, ge=0, le=20)
     weekly_stack_limit: int = Field(default=5, ge=0, le=20)
     weekly_feedback_limit: int = Field(default=10, ge=0, le=50)
+    translate: bool = True
     patch_topics: list[str] = Field(default_factory=lambda: ["patches"])
     contour_by_weekday: list[str] = Field(default_factory=lambda: list(DEFAULT_CONTOUR_BY_WEEKDAY))
 

@@ -24,6 +24,7 @@ from .repository import (
     is_processing_views_missing,
 )
 from .selection import build_brief_content
+from .translation import translate_brief_inputs
 
 
 class BriefPayload(BaseModel):
@@ -61,6 +62,21 @@ async def handle_brief_daily(
         stack_actions = tuple(stack_repo.load_actions("act", limit=config.stack_actions_limit))
         stack_plan = tuple(stack_repo.load_actions("plan", limit=config.stack_plan_limit))
         stack_patches = tuple(stack_repo.load_patches(limit=config.stack_patches_limit))
+    stories, stack_actions, stack_plan, stack_patches, translation = await translate_brief_inputs(
+        ctx.db,
+        stories=stories,
+        stack_actions=stack_actions,
+        stack_plan=stack_plan,
+        stack_patches=stack_patches,
+        config=config,
+        now=now,
+    )
+    if translation.error:
+        ctx.log.warning(
+            "brief translation fallback to original text: %s",
+            translation.error,
+            extra={"event": "brief_translation_error"},
+        )
     feedback_repo = FeedbackWeightsRepo(ctx.db)
     content = build_brief_content(
         stories,

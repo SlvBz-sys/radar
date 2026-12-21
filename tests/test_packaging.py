@@ -102,6 +102,13 @@ def test_processing_module_assets_are_present_in_repo() -> None:
     assert (feedback / "migrations" / "0001_feedback_init.sql").is_file()
     assert (feedback / "templates" / "status.md.j2").is_file()
 
+    ai = REPO_ROOT / "src" / "radar" / "modules" / "ai"
+    assert (ai / "__init__.py").is_file()
+    assert (ai / "migrations" / "0001_ai_init.sql").is_file()
+    assert (REPO_ROOT / "src" / "radar" / "ai" / "config.py").is_file()
+    assert (REPO_ROOT / "src" / "radar" / "ai" / "client.py").is_file()
+    assert (REPO_ROOT / "config" / "ai.yaml").is_file()
+
     stack = REPO_ROOT / "src" / "radar" / "modules" / "stack"
     assert (stack / "__init__.py").is_file()
     assert (stack / "migrations" / "0001_stack_init.sql").is_file()

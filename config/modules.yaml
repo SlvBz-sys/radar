@@ -2,6 +2,7 @@
 # а их настройки — в config.<name>. Подробности: README.md, раздел «Модули».
 version: 1
 enabled:
+  - ai
   - processing
   - stack
   - brief
@@ -39,6 +40,7 @@ config:
     weekly_topics_limit: 5
     weekly_stack_limit: 5
     weekly_feedback_limit: 10
+    translate: true
   feedback:
     interval_seconds: 900
     timezone: Europe/Moscow

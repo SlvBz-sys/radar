@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -22,6 +22,7 @@ from .selection import (
     escape_markdown_text,
     format_russian_date,
 )
+from .translation import TranslationReport, translate_texts_with_brief_ai
 
 SEVERITY_ICONS = {"act": "🔴", "plan": "🟡", "info": "⚪"}
 REACTION_ICONS = {"up": "✅", "noise": "🔇", "follow": "👀"}
@@ -35,6 +36,7 @@ class WeeklyPayload(BaseModel):
 class WeeklyStory:
     story_key: str
     title: str
+    url: str | None
     link_md: str
     meta: str
 
@@ -54,6 +56,8 @@ class WeeklyTopic:
 class WeeklyStackAlert:
     severity: str
     icon: str
+    title: str
+    url: str | None
     link_md: str
     reason: str
     meta: str
@@ -62,6 +66,8 @@ class WeeklyStackAlert:
 @dataclass(frozen=True, slots=True)
 class WeeklyReaction:
     icon: str
+    title: str
+    url: str | None
     link_md: str
     meta: str
 
@@ -143,14 +149,13 @@ def _load_stories(
         if row["contour"] is not None:
             meta_parts.append(f"`{row['contour']}`")
         meta_parts.append(f"score {float(row['score']):.1f}")
+        url = str(row["primary_url"]) if row["primary_url"] is not None else None
         stories.append(
             WeeklyStory(
                 story_key=str(row["story_key"]),
                 title=str(row["title"]),
-                link_md=_link_md(
-                    str(row["title"]),
-                    str(row["primary_url"]) if row["primary_url"] is not None else None,
-                ),
+                url=url,
+                link_md=_link_md(str(row["title"]), url),
                 meta=" · ".join(meta_parts),
             )
         )
@@ -242,14 +247,15 @@ def _load_stack(
         if row["item_version"] is not None:
             meta_parts.append(f"установлено: {escape_markdown_text(str(row['item_version']))}")
         meta_parts.append(KIND_LABELS.get(str(row["kind"]), str(row["kind"])))
+        title = str(row["title"])
+        url = str(row["url"]) if row["url"] is not None else None
         alerts.append(
             WeeklyStackAlert(
                 severity=severity,
                 icon=SEVERITY_ICONS.get(severity, "•"),
-                link_md=_link_md(
-                    str(row["title"]),
-                    str(row["url"]) if row["url"] is not None else None,
-                ),
+                title=title,
+                url=url,
+                link_md=_link_md(title, url),
                 reason=escape_markdown_text(str(row["reason"])),
                 meta=" · ".join(meta_parts),
             )
@@ -284,13 +290,14 @@ def _load_feedback(
         ).fetchall()
         for row in rows:
             kind = str(row["kind"])
+            title = str(row["title"])
+            url = str(row["url"]) if row["url"] is not None else None
             reactions.append(
                 WeeklyReaction(
                     icon=REACTION_ICONS.get(kind, "•"),
-                    link_md=_link_md(
-                        str(row["title"]),
-                        str(row["url"]) if row["url"] is not None else None,
-                    ),
+                    title=title,
+                    url=url,
+                    link_md=_link_md(title, url),
                     meta=f"`{kind}` · {row['note_path']}",
                 )
             )
@@ -340,6 +347,61 @@ def build_weekly_content(
     )
 
 
+async def _translate_weekly_content(
+    db: Database,
+    content: WeeklyContent,
+    *,
+    config: BriefConfig,
+    now: datetime,
+) -> tuple[WeeklyContent, TranslationReport]:
+    texts: list[str] = []
+    texts.extend(story.title for story in content.stories)
+    texts.extend(alert.title for alert in content.stack_alerts)
+    texts.extend(reaction.title for reaction in content.reactions)
+    mapping, report = await translate_texts_with_brief_ai(
+        db,
+        texts,
+        config=config,
+        now=now,
+        operation="translate_weekly",
+    )
+    if not mapping:
+        return content, report
+    stories = tuple(
+        replace(
+            story,
+            title=mapping.get(story.title, story.title),
+            link_md=_link_md(mapping.get(story.title, story.title), story.url),
+        )
+        for story in content.stories
+    )
+    stack_alerts = tuple(
+        replace(
+            alert,
+            title=mapping.get(alert.title, alert.title),
+            link_md=_link_md(mapping.get(alert.title, alert.title), alert.url),
+        )
+        for alert in content.stack_alerts
+    )
+    reactions = tuple(
+        replace(
+            reaction,
+            title=mapping.get(reaction.title, reaction.title),
+            link_md=_link_md(mapping.get(reaction.title, reaction.title), reaction.url),
+        )
+        for reaction in content.reactions
+    )
+    return (
+        replace(
+            content,
+            stories=stories,
+            stack_alerts=stack_alerts,
+            reactions=reactions,
+        ),
+        report,
+    )
+
+
 async def handle_brief_weekly(
     ctx: JobContext,
     payload: Any,
@@ -350,6 +412,18 @@ async def handle_brief_weekly(
     now = ctx.clock.now()
     ctx.set_progress(percent=10, message="collecting weekly review data")
     content = build_weekly_content(ctx.db, now=now, config=config)
+    content, translation = await _translate_weekly_content(
+        ctx.db,
+        content,
+        config=config,
+        now=now,
+    )
+    if translation.error:
+        ctx.log.warning(
+            "weekly translation fallback to original text: %s",
+            translation.error,
+            extra={"event": "weekly_translation_error"},
+        )
     path = f"reviews/{content.week_label}.md"
     ctx.set_progress(percent=50, message=f"writing {path}")
     try:

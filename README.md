@@ -10,14 +10,17 @@
 ## Статус
 
 Реализованы **Core (M1–M6)** и модули **`processing` (M7)**, **`brief` (M8)**, **`stack`
-(M9)**, **`feedback` (M10)**: каркас и миграции, asyncio-очередь и планировщик, сбор
-RSS/GitHub, formatter с write-once заметками, обслуживание (бэкапы, `integrity_check`,
-статус-заметка, очистка журнала), Docker-упаковка, каркас модулей (миграции, обработчики,
-шаблоны и расписания модулей), детерминированная обработка сырья (очистка, дубли, сюжеты,
-темы, сущности, версии и тренды), ежедневный и недельный брифинг в Obsidian без ИИ, «Мой
-стек» с релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
-`#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Следующие
-бизнес-модули (`deep`, `samari`) подключаются отдельно через `config/modules.yaml`.
+(M9)**, **`feedback` (M10)**, а также опциональный **AI-слой** для перевода брифинга:
+каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once
+заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала),
+Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания модулей),
+детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности, версии и
+тренды), ежедневный и недельный брифинг в Obsidian, «Мой стек» с
+релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
+`#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Переводчик брифинга
+на русский работает через DeepSeek при наличии `DEEPSEEK_API_KEY` и откатывается на
+оригинал при его отсутствии. Следующие бизнес-модули (`deep`, `samari`) подключаются
+отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -179,9 +182,24 @@ write-once `create_note`. Повторный запуск в тот же ден�
 `patch_topics` (`[patches]`), `contour_by_weekday` (7 контуров, Пн…Вс),
 `stack_actions_limit` (5), `stack_plan_limit` (3), `stack_patches_limit` (5).
 Недельный обзор: `weekly_cron` (`"0 7 * * 0"`), `weekly_stories_limit` (5),
-`weekly_topics_limit` (5), `weekly_stack_limit` (5), `weekly_feedback_limit` (10);
-заметки `Radar/reviews/YYYY-Www.md`.
+`weekly_topics_limit` (5), `weekly_stack_limit` (5), `weekly_feedback_limit` (10),
+`translate` (true — переводить заголовки/выдержки/алерты на русский через AI-слой).
 Ручной запуск: `radar jobs enqueue brief.daily` / `radar jobs enqueue brief.weekly`.
+
+### AI-слой и перевод брифинга
+
+- Пакет `src/radar/ai/`: конфиг `config/ai.yaml`, OpenAI-совместимый клиент DeepSeek,
+  журнал `mod_ai_calls` и кэш переводов `mod_ai_translations` (миграции модуля `ai`).
+- Секрет не хранится в YAML: ключ читается из переменной окружения `DEEPSEEK_API_KEY`
+  (`api_key_env`), задаётся в `/opt/radar/.env`.
+- Бюджет: `monthly_budget_usd` (10) и `daily_budget_usd` (1); при превышении или ошибке
+  API перевод пропускается, заметка создаётся на оригинальном языке (fallback).
+- `brief.daily` и `brief.weekly` переводят только отобранные пункты (title/excerpt,
+  stack-алерты, патчи) батчем через `fast_model` (`deepseek-flash`), сохраняя ссылки и
+  структуру Markdown; повторные тексты берутся из кэша. `strong_model` (`deepseek-v4-pro`)
+  зарезервирована для будущего `deep`.
+- Параметры цен/моделей/бюджета — в `config/ai.yaml`; при отсутствии ключа перевод
+  отключается автоматически.
 
 ### `feedback` — реакции и веса
 
@@ -287,7 +305,9 @@ scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
 src/radar/bootstrap.py  загрузчик включённых модулей из config/modules.yaml
 src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
+src/radar/ai/            AI-слой (DeepSeek client, budget, translation cache), вне core
 src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
+src/radar/modules/ai/    shell-модуль миграций AI-таблиц (mod_ai_calls/translations)
 src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md
 src/radar/modules/stack/  M9: _stack-*.md inventory, matching, EOL client, alerts/status
 src/radar/modules/feedback/ M10: #radar/* reactions parser, hit-rate weights, status note

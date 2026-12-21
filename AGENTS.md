@@ -13,7 +13,9 @@ Core состоит из пяти подсистем: **сбор, хранени
 ## Жёсткие границы
 
 - **Core без ИИ.** Никаких `openai`, `fastembed`, `torch`, эмбеддингов, LLM-вызовов и
-  AI-переменных окружения. LLM появится позже только в отдельных модулях.
+  AI-переменных окружения в `radar.core`. Опциональный AI-слой живёт в `src/radar/ai/`
+  (и модуле-оболочке `modules/ai` для миграций) и импортируется только модулями;
+  `radar.core` не импортирует `radar.ai`.
 - **Никакой предметной логики.** В core нет «сюжетов», «трендов», «брифингов», «стека».
 - **Импорты только `modules → core`.** `radar.core` не импортирует `radar.modules`.
   Связь вынесена в composition-слой `src/radar/bootstrap.py` (динамический импорт по
@@ -64,3 +66,4 @@ Core состоит из пяти подсистем: **сбор, хранени
 - `src/radar/modules/stack/` — M9: «Мой стек» (`_stack-*.md`), сопоставление с `raw_items`, EOL по `endoflife.date`, алерты в `stack_*_v1` и `_machine/stack.md`; `brief` показывает блоки действий и патчи стека.
 - `src/radar/modules/feedback/` — M10: разбор `#radar/up|noise|follow` из дневных заметок без их изменения, веса тем/источников, `_machine/feedback.md`; `brief` учитывает веса, `brief.weekly` строит недельный обзор.
 - `constraints.txt` — зафиксированные версии зависимостей для Docker-сборки.
+- `src/radar/ai/` + `src/radar/modules/ai/` — AI-слой: DeepSeek-клиент (`config/ai.yaml`, ключ из `DEEPSEEK_API_KEY`), бюджет и журнал `mod_ai_calls`, кэш переводов; `brief` переводит заголовки/выдержки/алерты через `fast_model` с fallback на оригинал.
