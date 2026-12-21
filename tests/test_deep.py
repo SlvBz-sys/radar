@@ -265,6 +265,9 @@ def test_deep_config_and_module_contract() -> None:
     assert cfg.web_enabled is False
     assert cfg.max_archive_items == 20
     assert cfg.request_budget_usd == 0.60
+    assert cfg.fetch_pages is False
+    assert cfg.max_page_bytes == 2_000_000
+    assert cfg.fetch_timeout_seconds == 15.0
 
     for bad in (
         {"unknown": 1},
@@ -892,3 +895,87 @@ async def test_deep_watch_checkbox_requests_and_legacy_tags(
     )
     assert len(repo_requests(deep_db)) == 2
     assert len(JobsRepo(deep_db).list(type_name="deep.research")) == 2
+
+
+async def test_deep_research_fetches_full_pages_with_snippet_fallback(
+    settings: Settings,
+    deep_db: Database,
+    deep_module: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from radar.modules.deep.fetch import PageFetchError
+    from radar.modules.deep.research import research_request
+
+    repo = DeepRepo(deep_db)
+    request_id, _ = repo.create_request(
+        source="inbox",
+        source_ref="ref-page-fetch",
+        question="Proxmox VE 9.3 changes",
+        context={},
+        level="standard",
+        now=T0,
+    )
+    request = repo.get_request(request_id)
+    assert request is not None
+    web_results = (
+        WebResult(
+            url="https://example.com/full",
+            title="Full page",
+            content="Short snippet from search.",
+        ),
+        WebResult(
+            url="https://example.com/blocked",
+            title="Blocked page",
+            content="Snippet survives when page fetch fails.",
+        ),
+    )
+    fake = FakeAiClient(web_results=web_results)
+    fetched: list[str] = []
+
+    async def page_fetcher(url: str) -> str:
+        fetched.append(url)
+        if url.endswith("/full"):
+            return "Full page text about Proxmox VE 9.3 with much more detail than a snippet."
+        raise PageFetchError("Blocked non-public address 127.0.0.1")
+
+    cfg = DeepConfig(
+        web_enabled=True,
+        fetch_pages=True,
+        max_web_queries=1,
+        max_web_results=2,
+        max_evidence_chars=400,
+        max_archive_items=5,
+    )
+    brief, evidence, warnings, _ = await research_request(
+        deep_db,
+        request,
+        config=cfg,
+        now=T0,
+        ai_client=fake,  # type: ignore[arg-type]
+        page_fetcher=page_fetcher,
+    )
+    assert fetched == ["https://example.com/full", "https://example.com/blocked"]
+    web_items = [item for item in evidence if item.kind == "web"]
+    assert len(web_items) == 2
+    assert web_items[0].source == "web · page"
+    assert "Full page text about Proxmox VE 9.3" in web_items[0].excerpt
+    assert web_items[1].source == "web"
+    assert "Snippet survives" in web_items[1].excerpt
+    assert any("page fetch failed" in warning for warning in warnings)
+    assert any("Blocked non-public address" in warning for warning in warnings)
+    assert brief.title
+
+    # Software toggle: fetch_pages=False keeps the snippet and never calls the fetcher.
+    fetched.clear()
+    cfg_off = cfg.model_copy(update={"fetch_pages": False})
+    _, evidence_off, warnings_off, _ = await research_request(
+        deep_db,
+        request,
+        config=cfg_off,
+        now=T0,
+        ai_client=FakeAiClient(web_results=web_results),  # type: ignore[arg-type]
+        page_fetcher=page_fetcher,
+    )
+    assert fetched == []
+    assert all(item.source == "web" for item in evidence_off if item.kind == "web")
+    assert not any("page fetch failed" in warning for warning in warnings_off)

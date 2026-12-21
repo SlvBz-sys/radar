@@ -28,6 +28,9 @@ class DeepConfig(BaseModel):
     request_budget_usd: float = Field(default=0.60, ge=0.01, le=10.0)
     max_evidence_chars: int = Field(default=900, ge=100, le=5000)
     max_plan_queries: int = Field(default=5, ge=1, le=10)
+    fetch_pages: bool = False
+    max_page_bytes: int = Field(default=2_000_000, ge=1024, le=20_000_000)
+    fetch_timeout_seconds: float = Field(default=15.0, ge=1, le=60)
     status_note: bool = True
 
     @field_validator("timezone")

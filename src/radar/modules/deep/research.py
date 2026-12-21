@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import datetime
 from typing import Any, Literal
@@ -23,6 +24,7 @@ from radar.core.errors import ConfigError, ConflictError, PermanentJobError, Ret
 from radar.core.vault.paths import slugify
 
 from .config import DeepConfig
+from .fetch import PageFetchError, fetch_page_text
 from .models import (
     DeepBrief,
     DeepClaim,
@@ -255,6 +257,9 @@ def _apply_verdicts(brief: DeepBrief, content: str) -> DeepBrief | None:
     )
 
 
+PageFetcher = Callable[[str], Awaitable[str]]
+
+
 async def _web_evidence(
     client: AiClient,
     queries: list[str],
@@ -262,12 +267,24 @@ async def _web_evidence(
     config: DeepConfig,
     now: datetime,
     spent: float,
+    page_fetcher: PageFetcher | None = None,
 ) -> tuple[list[EvidenceItem], float, list[str]]:
     if not config.web_enabled or config.max_web_queries <= 0:
         return [], spent, []
     evidence: list[EvidenceItem] = []
     errors: list[str] = []
     seen_urls: set[str] = set()
+
+    async def fetch_page(url: str) -> str:
+        if page_fetcher is not None:
+            return await page_fetcher(url)
+        return await fetch_page_text(
+            url,
+            max_chars=config.max_evidence_chars,
+            max_bytes=config.max_page_bytes,
+            timeout_seconds=config.fetch_timeout_seconds,
+        )
+
     for query in queries[: config.max_web_queries]:
         if spent + 0.01 > config.request_budget_usd:
             errors.append("request budget reached before web search")
@@ -284,15 +301,31 @@ async def _web_evidence(
             if result.url in seen_urls:
                 continue
             seen_urls.add(result.url)
+            excerpt = clean_excerpt(result.content, max_chars=config.max_evidence_chars)
+            source_label = "web"
+            if config.fetch_pages:
+                try:
+                    page_text = await fetch_page(result.url)
+                except PageFetchError as exc:
+                    errors.append(f"page fetch failed: {result.url}: {exc}")
+                except Exception as exc:
+                    errors.append(f"page fetch failed: {result.url}: {type(exc).__name__}: {exc}")
+                else:
+                    cleaned = clean_excerpt(page_text, max_chars=config.max_evidence_chars)
+                    if cleaned:
+                        excerpt = cleaned
+                        source_label = "web · page"
+                    else:
+                        errors.append(f"page fetch failed: {result.url}: no readable text")
             evidence.append(
                 EvidenceItem(
                     id=f"W{len(evidence) + 1}",
                     kind="web",
                     title=result.title or result.url,
                     url=result.url,
-                    source="web",
+                    source=source_label,
                     published_at=result.published_at,
-                    excerpt=clean_excerpt(result.content, max_chars=config.max_evidence_chars),
+                    excerpt=excerpt,
                 )
             )
             if len(evidence) >= config.max_web_results:
@@ -314,6 +347,7 @@ async def research_request(
     config: DeepConfig,
     now: datetime,
     ai_client: AiClient | None = None,
+    page_fetcher: PageFetcher | None = None,
 ) -> tuple[DeepBrief, list[EvidenceItem], list[str], float]:
     """Run planner/retrieval/writer/verifier; returns brief, evidence, warnings, estimated cost."""
     if ai_client is None:
@@ -377,6 +411,7 @@ async def research_request(
             config=config,
             now=now,
             spent=spent,
+            page_fetcher=page_fetcher,
         )
         evidence.extend(web_items)
         warnings.extend(web_errors)

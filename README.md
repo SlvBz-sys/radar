@@ -245,7 +245,12 @@ write-once `create_note`. Повторный запуск в тот же ден�
 Веб-поиск включается при `config.deep.web_enabled: true` (в `config/modules.yaml`
 включён) и работает через провайдер из `config/ai.yaml` — по умолчанию внутренний
 **SearXNG** (`http://searxng:8080`, сервис в `compose.yaml`, наружу порт не публикуется).
-Если поиск недоступен/вернул ошибку, deep продолжает работу по архиву без падения.
+При `fetch_pages: true` (включено в `config/modules.yaml`) deep скачивает найденные страницы
+сам: проверка публичности URL и каждого редиректа (SSRF-защита), лимит размера
+`max_page_bytes` (2 МБ), таймаут `fetch_timeout_seconds` (15 с), очистка `trafilatura`.
+Текст страницы заменяет короткий сниппет в доказательстве `W*`; если загрузка не удалась,
+остаётся сниппет и предупреждение в «Замечаниях». Если поиск недоступен/вернул ошибку,
+deep продолжает работу по архиву без падения.
 
 SearXNG в Docker: секрет `SEARXNG_SECRET` хранится в `searxng/.env` (права `600`, не в git;
 шаблон — `searxng/.env.example`), настройки — `searxng/settings.yml` (JSON API включён,
@@ -254,8 +259,10 @@ limiter выключен, Valkey/Redis не требуется).
 Параметры `config.deep`: `interval_seconds` (60), `timezone`, `inbox_file` (`inbox.md`),
 `default_level`/`brief_level` (`standard`), `web_enabled` (true в конфиге), `max_web_queries` (3),
 `max_web_results` (5), `max_archive_items` (20), `request_budget_usd` (0.60),
-`max_evidence_chars` (900), `max_plan_queries` (5), `status_note` (true). Ручной запуск:
-`radar jobs enqueue deep.watch`; повторный запуск готовой заявки безопасен.
+`max_evidence_chars` (900), `max_plan_queries` (5), `fetch_pages` (true в конфиге, в коде
+по умолчанию false), `max_page_bytes` (2 000 000), `fetch_timeout_seconds` (15), `status_note`
+(true). Ручной запуск: `radar jobs enqueue deep.watch`; повторный запуск готовой заявки
+безопасен.
 
 ### `samari` — уроки Linux-администрирования
 
