@@ -8,6 +8,7 @@
 
 {% if unsupported_count %}
 > [!warning] Верификатор не подтвердил утверждений: {{ unsupported_count }}. См. пометки ниже.
+
 {% endif %}
 {% for section in brief.sections %}
 ## {{ section.heading }}
@@ -28,10 +29,12 @@
 {% endif %}
 {% if brief.verifier_notes %}
 > Проверка: {{ brief.verifier_notes }}
+
 {% endif %}
 {% if warnings %}
 ## Замечания
 {% for warning in warnings %}- {{ warning }}
+
 {% endfor %}
 {% endif %}
 ## Доказательства
