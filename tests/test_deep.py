@@ -979,3 +979,37 @@ async def test_deep_research_fetches_full_pages_with_snippet_fallback(
     assert fetched == []
     assert all(item.source == "web" for item in evidence_off if item.kind == "web")
     assert not any("page fetch failed" in warning for warning in warnings_off)
+
+
+async def test_deep_watch_same_question_different_levels(
+    settings: Settings,
+    deep_db: Database,
+    deep_module: Any,
+) -> None:
+    (settings.vault_root / "inbox.md").write_text(
+        "# Inbox\n\n"
+        "!deep express Что нового в OpenCode 2.6.4\n"
+        "!deep standard Что нового в OpenCode 2.6.4\n"
+        "!deep standard Что нового в OpenCode 2.6.4\n",
+        encoding="utf-8",
+    )
+    ctx = _context(settings, deep_db, deep_module)
+    await handle_deep_watch(
+        ctx, deep_module.handlers[0].payload_model.model_validate({}), config=DeepConfig()
+    )
+    requests = repo_requests(deep_db)
+    assert len(requests) == 2
+    by_level = {request.level: request for request in requests}
+    assert set(by_level) == {"express", "standard"}
+    assert by_level["express"].source_ref != by_level["standard"].source_ref
+    assert by_level["standard"].question == "Что нового в OpenCode 2.6.4"
+    jobs = JobsRepo(deep_db).list(type_name="deep.research")
+    assert len(jobs) == 2
+    assert {job.priority for job in jobs} == {20, 25}
+
+    # Re-scanning is idempotent; legacy question-only source_ref rows are still matched by
+    # question+level lookup.
+    await handle_deep_watch(
+        ctx, deep_module.handlers[0].payload_model.model_validate({}), config=DeepConfig()
+    )
+    assert len(repo_requests(deep_db)) == 2

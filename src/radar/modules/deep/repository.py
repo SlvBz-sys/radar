@@ -55,6 +55,16 @@ class DeepRepo:
             raise RuntimeError("deep request insert was ignored but no existing row was found")
         return int(row["id"]), False
 
+    def find_inbox_request_id(self, *, question: str, level: str) -> int | None:
+        """Find an existing inbox request for the same question and level (legacy-safe)."""
+        with self._db.read() as conn:
+            row = conn.execute(
+                "SELECT id FROM mod_deep_requests "
+                "WHERE source = 'inbox' AND question = ? AND level = ? ORDER BY id ASC LIMIT 1",
+                (question, level),
+            ).fetchone()
+        return int(row["id"]) if row is not None else None
+
     def get_request(self, request_id: int) -> DeepRequest | None:
         with self._db.read() as conn:
             row = conn.execute(

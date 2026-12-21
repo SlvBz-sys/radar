@@ -41,8 +41,8 @@ def _normalize_question(text: str) -> str:
     return " ".join(text.split()).strip()
 
 
-def _inbox_ref(question: str) -> str:
-    return hashlib.sha256(question.casefold().encode("utf-8")).hexdigest()
+def _inbox_ref(question: str, level: str) -> str:
+    return hashlib.sha256(f"{level}|{question.casefold()}".encode()).hexdigest()
 
 
 def _match_brief_item(line: str, items: list[dict[str, object]]) -> dict[str, object] | None:
@@ -129,10 +129,12 @@ async def handle_deep_watch(
                 if len(question) < 3:
                     continue
                 level = LEVEL_MAP.get((match.group(1) or "").casefold(), config.default_level)
-                ref = _inbox_ref(question)
+                ref = _inbox_ref(question, level)
                 if ref in seen_inbox_refs:
                     continue
                 seen_inbox_refs.add(ref)
+                if repo.find_inbox_request_id(question=question, level=level) is not None:
+                    continue
                 request_id, was_created = repo.create_request(
                     source="inbox",
                     source_ref=ref,
