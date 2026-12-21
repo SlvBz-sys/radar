@@ -40,7 +40,7 @@ class AiConfig(BaseModel):
     strong_output_price_per_million: float = Field(default=3.96, ge=0)
     monthly_budget_usd: float = Field(default=10.0, ge=0)
     daily_budget_usd: float = Field(default=1.0, ge=0)
-    timeout_seconds: float = Field(default=60.0, ge=1, le=300)
+    timeout_seconds: float = Field(default=180.0, ge=1, le=300)
     max_output_tokens: int = Field(default=8000, ge=64, le=32000)
 
     @field_validator("base_url", "console_api_base", "searxng_base_url")
