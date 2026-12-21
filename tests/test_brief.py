@@ -33,6 +33,9 @@ from radar.modules.brief.selection import (
     make_excerpt,
 )
 from radar.modules.processing import build as build_processing
+from radar.modules.stack import build as build_stack
+from radar.modules.stack.models import StackAlert, StackItem
+from radar.modules.stack.repository import StackRepo
 from tests.helpers import FakeClock, StubHttpClient
 
 # Monday 2026-12-21 07:00 Europe/Moscow == 04:00 UTC
@@ -622,6 +625,120 @@ async def test_brief_handler_empty_day_and_missing_processing_views(
     ctx2 = _context(settings, core_db, brief_module, clock=FakeClock(T0 + timedelta(days=1)))
     with pytest.raises(PermanentJobError, match="requires the processing module"):
         await _run(brief_module, ctx2)
+
+
+async def test_brief_uses_stack_actions_and_stack_patches(
+    settings: Settings,
+    brief_db: Database,
+    brief_module: Any,
+    tmp_path: Path,
+) -> None:
+    cfg = _seed_source(settings, brief_db, tmp_path)
+    stack_module = build_stack({"eol_enabled": False})
+    assert stack_module.migrations_dir is not None
+    apply_pending(brief_db, stack_module.migrations_dir, scope="module:stack")
+    repo = StackRepo(brief_db)
+    inventory = [
+        StackItem(
+            item_key="homelab:proxmox-ve",
+            contour="homelab",
+            name="Proxmox VE",
+            version="8.4",
+            track=("releases", "eol", "regressions"),
+            aliases=(),
+            eol_product=None,
+            source_file="_stack-homelab.md",
+        ),
+        StackItem(
+            item_key="devops:kubernetes",
+            contour="devops",
+            name="Kubernetes",
+            version="1.33",
+            track=("releases",),
+            aliases=(),
+            eol_product=None,
+            source_file="_stack-devops.md",
+        ),
+    ]
+    repo.replace_inventory(inventory, now=T0)
+    repo.replace_alerts(
+        [
+            StackAlert(
+                item_key="homelab:proxmox-ve",
+                contour="homelab",
+                kind="regression",
+                severity="act",
+                title="Proxmox VE 8.4.1 kernel regression",
+                url="https://forum.proxmox.com/threads/regression",
+                reason="возможная регрессия или известная проблема",
+                installed_version="8.4",
+                candidate_version="8.4.1",
+                raw_item_id=None,
+                published_at=T0 - timedelta(hours=1),
+            ),
+            StackAlert(
+                item_key="devops:kubernetes",
+                contour="devops",
+                kind="release",
+                severity="plan",
+                title="Kubernetes 1.34 released",
+                url="https://kubernetes.io/blog/1-34",
+                reason="доступна версия 1.34 (установлена 1.33)",
+                installed_version="1.33",
+                candidate_version="1.34",
+                raw_item_id=None,
+                published_at=T0 - timedelta(hours=2),
+            ),
+            StackAlert(
+                item_key="devops:kubernetes",
+                contour="devops",
+                kind="patch",
+                severity="act",
+                title="Kubernetes security patch",
+                url="https://kubernetes.io/blog/security",
+                reason="обновление безопасности / патч",
+                installed_version="1.33",
+                candidate_version=None,
+                raw_item_id=None,
+                published_at=T0 - timedelta(hours=3),
+            ),
+        ],
+        now=T0,
+    )
+    _add_story(
+        brief_db,
+        cfg,
+        story_id=50,
+        title="Generic processing patch story",
+        text="Generic security patch not related to stack.",
+        url="https://example.com/generic-patch",
+        contour="patches",
+        topic_id="patches",
+        topic_label="Патчи и безопасность",
+        score=60.0,
+        source_count=1,
+    )
+
+    ctx = _context(cfg, brief_db, brief_module)
+    await _run(brief_module, ctx)
+    text = (cfg.vault_root / "2026-12-21.md").read_text(encoding="utf-8")
+    assert "## 🔴 Требует действия (ваш стек)" in text
+    assert (
+        "[Proxmox VE 8.4.1 kernel regression](<https://forum.proxmox.com/threads/regression>)"
+        in text
+    )
+    assert "установлено: 8.4" in text
+    assert "доступно: 8.4.1" in text
+    assert "регрессия" in text
+    assert "## 🟡 Запланировать (ваш стек)" in text
+    assert "[Kubernetes 1.34 released](<https://kubernetes.io/blog/1-34>)" in text
+    assert text.index("## 🔴 Требует действия") < text.index("## 🟡 Запланировать")
+    assert (
+        text.index("## 🟡 Запланировать") < text.index("## 🤖 AI") if "## 🤖 AI" in text else True
+    )
+    assert "## 🩹 Патчи" in text
+    assert "[Kubernetes security patch](<https://kubernetes.io/blog/security>)" in text
+    assert "Generic processing patch story" not in text
 
 
 async def test_brief_after_real_processing_pipeline(

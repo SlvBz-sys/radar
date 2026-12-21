@@ -9,13 +9,14 @@
 
 ## Статус
 
-Реализованы **Core (M1–M6)**, модуль **`processing` (M7)** и модуль **`brief` (M8)**:
-каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once
-заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала),
-Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания модулей),
-детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности, версии и
-тренды) и ежедневный утренний брифинг в Obsidian без ИИ. Следующие бизнес-модули
-(`stack`, `deep`, `samari`) подключаются отдельно через `config/modules.yaml`.
+Реализованы **Core (M1–M6)**, модули **`processing` (M7)**, **`stack` (M9)** и **`brief`
+(M8)**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с
+write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка
+журнала), Docker-упаковка, каркас модулей (миграции, обработчики, шаблоны и расписания
+модулей), детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности,
+версии и тренды), «Мой стек» с релизами/EOL/регрессиями/патчами и ежедневный утренний
+брифинг в Obsidian без ИИ. Следующие бизнес-модули (`deep`, `samari`, `feedback`)
+подключаются отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -85,7 +86,8 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `core.status_note` | каждые 15 минут | перезаписывает `_machine/_status.md` в vault: БД, очередь, источники, расписания, бэкапы, integrity |
 | `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
 | `processing.update` (модуль) | каждые 15 минут (`interval_seconds`) | извлекает новые/изменённые `raw_items`, пересобирает активные сюжеты, метрики тем и `_machine/processing.md`; группа `cpu` |
-| `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` (write-once, без ИИ) |
+| `stack.update` (модуль) | каждые 30 минут (`interval_seconds`) | читает `_stack-*.md`, сопоставляет стек с recent `raw_items` и endoflife.date, пишет `_machine/stack.md` |
+| `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` и `stack_*_v1` (write-once, без ИИ) |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -171,8 +173,44 @@ write-once `create_note`. Повторный запуск в тот же ден�
 Параметры `config.brief`: `cron` (`"0 7 * * *"`), `timezone`, `lookback_hours` (24),
 `ai_limit` (3), `contour_limit` (4), `weak_signal_limit` (2), `weak_signal_min_trend` (55),
 `weak_signal_max_sources` (2), `patches_limit` (5), `excerpt_chars` (180),
-`patch_topics` (`[patches]`), `contour_by_weekday` (7 контуров, Пн…Вс).
+`patch_topics` (`[patches]`), `contour_by_weekday` (7 контуров, Пн…Вс),
+`stack_actions_limit` (5), `stack_plan_limit` (3), `stack_patches_limit` (5).
 Ручной запуск: `radar jobs enqueue brief.daily`.
+
+### `stack` — «Мой стек»
+
+Модуль читает пользовательские заметки `Radar/_stack-homelab.md`,
+`Radar/_stack-devops.md`, `Radar/_stack-windows.md` (YAML-блок ```` ```yaml ```` с `contour`
+и `items`), сопоставляет позиции с recent `raw_items` и (опционально) с API
+`endoflife.date`, и формирует алерты. Заметки пользователя никогда не изменяются.
+
+Пример `_stack-homelab.md`:
+
+````markdown
+```yaml
+contour: homelab
+items:
+  - name: Proxmox VE
+    version: "8.4"
+    track: [releases, eol, regressions, deprecations]
+  - name: Docker Compose
+    version: "2.30"
+    track: [releases, deprecations]
+```
+````
+
+Отслеживается: новые релизы (`plan`), регрессии/проблемы (`act`), ломающие изменения и
+deprecation (`act`), окончание поддержки и патчи/обновления безопасности (`act`).
+Патчи сопоставляются с любым item из инвентаря. Результат — таблицы `mod_stack_*`, вьюхи
+`stack_alerts_v1` / `stack_patches_v1` и машинная заметка `_machine/stack.md`.
+При наличии заполненного инвентаря `brief` использует его для блоков
+**🔴 Требует действия (ваш стек)**, **🟡 Запланировать (ваш стек)** и строки патчей;
+если инвентарь пуст/не создан, брифинг работает как раньше.
+
+Параметры `config.stack`: `interval_seconds` (1800), `timezone`, `lookback_hours` (168),
+`eol_enabled` (true), `eol_api_base` (`https://endoflife.date/api`), `eol_page_base`,
+`eol_warning_days` (90), `max_alerts_per_item` (8), `stack_files`, `status_note`.
+Ручной запуск: `radar jobs enqueue stack.update`.
 
 ## Docker и VM
 
@@ -224,6 +262,7 @@ src/radar/bootstrap.py  загрузчик включённых модулей �
 src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
 src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
 src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md
+src/radar/modules/stack/  M9: _stack-*.md inventory, matching, EOL client, alerts/status
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки

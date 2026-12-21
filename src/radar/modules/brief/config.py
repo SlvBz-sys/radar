@@ -37,6 +37,9 @@ class BriefConfig(BaseModel):
     weak_signal_max_sources: int = Field(default=2, ge=1, le=10)
     patches_limit: int = Field(default=5, ge=0, le=20)
     excerpt_chars: int = Field(default=180, ge=40, le=1000)
+    stack_actions_limit: int = Field(default=5, ge=0, le=20)
+    stack_plan_limit: int = Field(default=3, ge=0, le=20)
+    stack_patches_limit: int = Field(default=5, ge=0, le=20)
     patch_topics: list[str] = Field(default_factory=lambda: ["patches"])
     contour_by_weekday: list[str] = Field(default_factory=lambda: list(DEFAULT_CONTOUR_BY_WEEKDAY))
 

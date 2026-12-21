@@ -3,6 +3,7 @@
 version: 1
 enabled:
   - processing
+  - stack
   - brief
 config:
   processing:
@@ -29,3 +30,17 @@ config:
     excerpt_chars: 180
     patch_topics: [patches]
     contour_by_weekday: [homelab, devops, windows-corp, homelab, devops, homelab, devops]
+    stack_actions_limit: 5
+    stack_plan_limit: 3
+    stack_patches_limit: 5
+  stack:
+    interval_seconds: 1800
+    timezone: Europe/Moscow
+    lookback_hours: 168
+    eol_enabled: true
+    eol_api_base: https://endoflife.date/api
+    eol_page_base: https://endoflife.date
+    eol_warning_days: 90
+    max_alerts_per_item: 8
+    stack_files: [_stack-homelab.md, _stack-devops.md, _stack-windows.md]
+    status_note: true

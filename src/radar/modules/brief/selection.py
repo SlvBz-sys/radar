@@ -8,7 +8,15 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from .config import BriefConfig
-from .repository import BriefStory
+from .repository import BriefStory, StackAction, StackPatch
+
+KIND_LABELS: dict[str, str] = {
+    "release": "релиз",
+    "patch": "патч",
+    "regression": "регрессия",
+    "deprecation": "deprecation",
+    "eol": "EOL",
+}
 
 CONTOUR_LABELS: dict[str, str] = {
     "ai": "AI и технологии",
@@ -53,10 +61,20 @@ class BriefItem:
 
 
 @dataclass(frozen=True, slots=True)
+class BriefAction:
+    alert_id: int
+    link_md: str
+    reason: str
+    meta: str
+
+
+@dataclass(frozen=True, slots=True)
 class BriefContent:
     date_iso: str
     title_date: str
     lookback_hours: int
+    stack_actions: tuple[BriefAction, ...]
+    stack_plan: tuple[BriefAction, ...]
     ai: tuple[BriefItem, ...]
     contour_id: str
     contour_label: str
@@ -148,11 +166,31 @@ def _make_item(story: BriefStory, config: BriefConfig, *, weak: bool = False) ->
     )
 
 
+def _make_stack_action(action: StackAction) -> BriefAction:
+    meta_parts = [escape_markdown_text(action.item_name)]
+    if action.installed_version:
+        meta_parts.append(f"установлено: {escape_markdown_text(action.installed_version)}")
+    if action.candidate_version and action.candidate_version != action.installed_version:
+        meta_parts.append(f"доступно: {escape_markdown_text(action.candidate_version)}")
+    meta_parts.append(KIND_LABELS.get(action.kind, action.kind))
+    meta_parts.append(escape_markdown_text(action.contour))
+    return BriefAction(
+        alert_id=action.alert_id,
+        link_md=_link_md(action.title, action.url),
+        reason=escape_markdown_text(action.reason),
+        meta=" · ".join(meta_parts),
+    )
+
+
 def build_brief_content(
     stories: list[BriefStory],
     *,
     now: datetime,
     config: BriefConfig,
+    stack_actions: tuple[StackAction, ...] = (),
+    stack_plan: tuple[StackAction, ...] = (),
+    stack_patches: tuple[StackPatch, ...] = (),
+    stack_inventory_present: bool = False,
 ) -> BriefContent:
     local_date = now.astimezone(ZoneInfo(config.timezone)).date()
     ordered = sorted(stories, key=_story_order)
@@ -182,19 +220,39 @@ def build_brief_content(
     weak_selected = weak_candidates[: config.weak_signal_limit]
     used.update(story.story_id for story in weak_selected)
 
-    patch_stories = [story for story in ordered if story.topic_id in patch_topics]
-    patch_links = tuple(
-        _link_md(story.title, story.url) for story in patch_stories[: config.patches_limit]
-    )
+    if stack_inventory_present:
+        patch_links = tuple(
+            _link_md(patch.title, patch.url)
+            for patch in stack_patches[: config.stack_patches_limit]
+        )
+    else:
+        patch_stories = [story for story in ordered if story.topic_id in patch_topics]
+        patch_links = tuple(
+            _link_md(story.title, story.url) for story in patch_stories[: config.patches_limit]
+        )
 
+    action_items = tuple(
+        _make_stack_action(action)
+        for action in stack_actions[: config.stack_actions_limit]
+        if action.severity == "act"
+    )
+    plan_items = tuple(
+        _make_stack_action(action)
+        for action in stack_plan[: config.stack_plan_limit]
+        if action.severity == "plan"
+    )
     ai_items = tuple(_make_item(story, config) for story in ai_selected)
     contour_items = tuple(_make_item(story, config) for story in contour_selected)
     weak_items = tuple(_make_item(story, config, weak=True) for story in weak_selected)
-    has_content = bool(ai_items or contour_items or weak_items or patch_links)
+    has_content = bool(
+        action_items or plan_items or ai_items or contour_items or weak_items or patch_links
+    )
     return BriefContent(
         date_iso=local_date.isoformat(),
         title_date=format_russian_date(local_date),
         lookback_hours=config.lookback_hours,
+        stack_actions=action_items,
+        stack_plan=plan_items,
         ai=ai_items,
         contour_id=day_contour,
         contour_label=contour_label(day_contour),

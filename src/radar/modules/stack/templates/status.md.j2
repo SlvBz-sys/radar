@@ -1,0 +1,33 @@
+# Stack
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically by the stack module.
+
+- stack files: {{ stack_files | join(', ') }} (found: {{ files_found }})
+- inventory items: {{ summary.inventory_count }}
+- alerts: {{ summary.alerts | length }} (act={{ summary.severity_counts.get('act', 0) }}, plan={{ summary.severity_counts.get('plan', 0) }}, info={{ summary.severity_counts.get('info', 0) }})
+- EOL checks: {{ 'enabled' if eol_enabled else 'disabled' }}, errors: {{ eol_errors | length }}
+
+{% if parse_errors %}
+## Note errors
+{% for error in parse_errors %}- {{ error }}
+
+{% endfor %}
+{% endif %}
+## Inventory
+{% if summary.inventory %}
+{% for item in summary.inventory %}- **{{ item.name }}**{% if item.version %} — версия {{ item.version }}{% endif %} · `{{ item.contour }}` · track: {{ item.track | join(', ') }} · {{ item.source_file }}
+
+{% endfor %}
+{% else %}
+- none configured
+{% endif %}
+
+## Alerts
+{% if summary.alerts %}
+{% for alert in summary.alerts %}- {{ '🔴' if alert.severity == 'act' else ('🟡' if alert.severity == 'plan' else '⚪') }} **{{ alert.title }}** — {{ alert.reason }} · {{ alert.item_name }}{% if alert.item_version %} ({{ alert.item_version }}){% endif %} · {{ alert.kind }}{% if alert.url %} · {{ alert.url }}{% endif %}
+
+{% endfor %}
+{% else %}
+- none
+{% endif %}

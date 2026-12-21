@@ -1,0 +1,273 @@
+version: 1
+products:
+  - key: proxmox
+    name: Proxmox VE
+    aliases: [proxmox, proxmox ve, proxmox backup server, pve]
+    eol_product: proxmox-ve
+    source_ids: [proxmox-forum]
+
+  - key: docker
+    name: Docker Engine
+    aliases: [docker, docker engine]
+    eol_product: docker-engine
+    source_ids: [docker-blog]
+
+  - key: docker-compose
+    name: Docker Compose
+    aliases: [docker compose, docker-compose]
+    eol_product: null
+
+  - key: kubernetes
+    name: Kubernetes
+    aliases: [kubernetes, k8s]
+    eol_product: kubernetes
+    source_ids: [kubernetes-blog]
+
+  - key: debian
+    name: Debian
+    aliases: [debian]
+    eol_product: debian
+    source_ids: [debian-news]
+
+  - key: ubuntu
+    name: Ubuntu
+    aliases: [ubuntu]
+    eol_product: ubuntu
+    source_ids: [ubuntu-security]
+
+  - key: fedora
+    name: Fedora
+    aliases: [fedora]
+    eol_product: fedora
+
+  - key: arch-linux
+    name: Arch Linux
+    aliases: [arch linux, archlinux]
+    eol_product: arch-linux
+    source_ids: [arch-news]
+
+  - key: nixos
+    name: NixOS
+    aliases: [nixos]
+    eol_product: nixos
+
+  - key: truenas
+    name: TrueNAS
+    aliases: [truenas, truenas scale, truenas core]
+    eol_product: null
+
+  - key: tailscale
+    name: Tailscale
+    aliases: [tailscale]
+    eol_product: null
+
+  - key: zfs
+    name: ZFS
+    aliases: [zfs, openzfs]
+    eol_product: null
+
+  - key: ceph
+    name: Ceph
+    aliases: [ceph]
+    eol_product: ceph
+
+  - key: ansible
+    name: Ansible
+    aliases: [ansible, ansible-core]
+    eol_product: ansible
+
+  - key: terraform
+    name: Terraform
+    aliases: [terraform]
+    eol_product: terraform
+
+  - key: git
+    name: Git
+    aliases: [git]
+    eol_product: git
+
+  - key: github
+    name: GitHub
+    aliases: [github]
+    eol_product: null
+
+  - key: gitlab
+    name: GitLab
+    aliases: [gitlab]
+    eol_product: gitlab
+    source_ids: [gitlab-blog]
+
+  - key: cloudflare
+    name: Cloudflare
+    aliases: [cloudflare, cloudflare tunnel, cloudflared]
+    eol_product: null
+    source_ids: [cloudflare-blog]
+
+  - key: powershell
+    name: PowerShell
+    aliases: [powershell, pwsh]
+    eol_product: powershell
+    source_ids: [powershell-team]
+
+  - key: windows-server
+    name: Windows Server
+    aliases: [windows server, server 2025, server 2022, server 2019, server 2016]
+    eol_product: windows-server
+
+  - key: windows-11
+    name: Windows 11
+    aliases: [windows 11]
+    eol_product: windows
+
+  - key: active-directory
+    name: Active Directory
+    aliases: [active directory, active directory domain services]
+    eol_product: null
+
+  - key: group-policy
+    name: Group Policy
+    aliases: [group policy, gpo]
+    eol_product: null
+
+  - key: entra-id
+    name: Microsoft Entra ID
+    aliases: [entra id, microsoft entra, azure ad]
+    eol_product: null
+
+  - key: intune
+    name: Microsoft Intune
+    aliases: [intune, microsoft intune, endpoint manager]
+    eol_product: null
+
+  - key: exchange
+    name: Microsoft Exchange
+    aliases: [exchange, exchange server, exchange online]
+    eol_product: null
+
+  - key: microsoft-365
+    name: Microsoft 365
+    aliases: [microsoft 365, m365, office 365]
+    eol_product: null
+    source_ids: [m365-roadmap, m365-copilot-blog]
+
+  - key: sharepoint
+    name: SharePoint
+    aliases: [sharepoint]
+    eol_product: null
+
+  - key: onedrive
+    name: OneDrive
+    aliases: [onedrive]
+    eol_product: null
+
+  - key: teams
+    name: Microsoft Teams
+    aliases: [teams, microsoft teams]
+    eol_product: null
+
+  - key: copilot
+    name: Microsoft Copilot
+    aliases: [copilot, microsoft copilot, github copilot]
+    eol_product: null
+
+  - key: azure
+    name: Microsoft Azure
+    aliases: [azure, microsoft azure]
+    eol_product: null
+    source_ids: [azure-blog, azure-updates]
+
+  - key: openai
+    name: OpenAI
+    aliases: [openai, chatgpt]
+    eol_product: null
+
+  - key: claude
+    name: Claude
+    aliases: [claude, anthropic]
+    eol_product: null
+
+  - key: gemini
+    name: Gemini
+    aliases: [gemini, google gemini]
+    eol_product: null
+
+  - key: deepseek
+    name: DeepSeek
+    aliases: [deepseek]
+    eol_product: null
+
+  - key: ollama
+    name: Ollama
+    aliases: [ollama]
+    eol_product: null
+    source_ids: [github-ollama]
+
+  - key: llama-cpp
+    name: llama.cpp
+    aliases: [llama.cpp, llama cpp]
+    eol_product: null
+
+  - key: vllm
+    name: vLLM
+    aliases: [vllm]
+    eol_product: null
+
+  - key: cuda
+    name: CUDA
+    aliases: [cuda]
+    eol_product: null
+
+  - key: pytorch
+    name: PyTorch
+    aliases: [pytorch]
+    eol_product: null
+
+  - key: huggingface
+    name: Hugging Face
+    aliases: [hugging face, huggingface]
+    eol_product: null
+
+  - key: postgres
+    name: PostgreSQL
+    aliases: [postgres, postgresql]
+    eol_product: postgresql
+
+  - key: sqlite
+    name: SQLite
+    aliases: [sqlite]
+    eol_product: sqlite
+
+  - key: nginx
+    name: nginx
+    aliases: [nginx]
+    eol_product: nginx
+
+  - key: traefik
+    name: Traefik
+    aliases: [traefik]
+    eol_product: null
+
+  - key: home-assistant
+    name: Home Assistant
+    aliases: [home assistant, homeassistant]
+    eol_product: null
+
+  - key: prometheus
+    name: Prometheus
+    aliases: [prometheus]
+    eol_product: prometheus
+
+  - key: grafana
+    name: Grafana
+    aliases: [grafana]
+    eol_product: grafana
+
+  - key: openssl
+    name: OpenSSL
+    aliases: [openssl]
+    eol_product: openssl
+
+  - key: python
+    name: Python
+    aliases: [python]
+    eol_product: python

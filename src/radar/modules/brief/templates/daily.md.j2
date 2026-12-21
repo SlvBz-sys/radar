@@ -4,6 +4,22 @@
 Сегодня новых значимых сюжетов нет — можно просто просмотреть источники.
 {% endif %}
 
+{% if stack_actions %}
+## 🔴 Требует действия (ваш стек)
+
+{% for item in stack_actions %}
+- {{ item.link_md }} — {{ item.reason }}{{ '\n' }}  - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
+{% if stack_plan %}
+## 🟡 Запланировать (ваш стек)
+
+{% for item in stack_plan %}
+- {{ item.link_md }} — {{ item.reason }}{{ '\n' }}  - {{ item.meta }}
+
+{% endfor %}
+{% endif %}
 {% if ai %}
 ## 🤖 AI
 

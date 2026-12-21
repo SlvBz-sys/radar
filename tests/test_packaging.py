@@ -92,3 +92,9 @@ def test_processing_module_assets_are_present_in_repo() -> None:
     brief = REPO_ROOT / "src" / "radar" / "modules" / "brief"
     assert (brief / "__init__.py").is_file()
     assert (brief / "templates" / "daily.md.j2").is_file()
+
+    stack = REPO_ROOT / "src" / "radar" / "modules" / "stack"
+    assert (stack / "__init__.py").is_file()
+    assert (stack / "migrations" / "0001_stack_init.sql").is_file()
+    assert (stack / "catalog.yaml").is_file()
+    assert (stack / "templates" / "status.md.j2").is_file()

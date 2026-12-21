@@ -14,7 +14,13 @@ from radar.core.errors import ConflictError, PermanentJobError
 from radar.core.timeutil import format_utc
 
 from .config import BriefConfig
-from .repository import BriefRepo, is_processing_views_missing
+from .repository import (
+    BriefRepo,
+    StackAction,
+    StackBriefRepo,
+    StackPatch,
+    is_processing_views_missing,
+)
 from .selection import build_brief_content
 
 
@@ -44,7 +50,24 @@ async def handle_brief_daily(
         raise
 
     ctx.check_cancelled()
-    content = build_brief_content(stories, now=now, config=config)
+    stack_repo = StackBriefRepo(ctx.db)
+    stack_inventory_present = stack_repo.has_inventory()
+    stack_actions: tuple[StackAction, ...] = ()
+    stack_plan: tuple[StackAction, ...] = ()
+    stack_patches: tuple[StackPatch, ...] = ()
+    if stack_inventory_present:
+        stack_actions = tuple(stack_repo.load_actions("act", limit=config.stack_actions_limit))
+        stack_plan = tuple(stack_repo.load_actions("plan", limit=config.stack_plan_limit))
+        stack_patches = tuple(stack_repo.load_patches(limit=config.stack_patches_limit))
+    content = build_brief_content(
+        stories,
+        now=now,
+        config=config,
+        stack_actions=stack_actions,
+        stack_plan=stack_plan,
+        stack_patches=stack_patches,
+        stack_inventory_present=stack_inventory_present,
+    )
     local_date = now.astimezone(ZoneInfo(config.timezone)).date()
     if local_date.isoformat() != content.date_iso:
         raise PermanentJobError("brief date calculation mismatch")
@@ -59,6 +82,8 @@ async def handle_brief_daily(
                 "title_date": content.title_date,
                 "date_iso": content.date_iso,
                 "lookback_hours": content.lookback_hours,
+                "stack_actions": content.stack_actions,
+                "stack_plan": content.stack_plan,
                 "ai": content.ai,
                 "contour_id": content.contour_id,
                 "contour_label": content.contour_label,
@@ -86,8 +111,10 @@ async def handle_brief_daily(
         return
 
     ctx.log.info(
-        "daily brief created: %s (ai=%d contour=%d weak=%d patches=%d)",
+        "daily brief created: %s (stack=%d/%d ai=%d contour=%d weak=%d patches=%d)",
         artifact.path,
+        len(content.stack_actions),
+        len(content.stack_plan),
         len(content.ai),
         len(content.contour_items),
         len(content.weak_signal),
@@ -99,6 +126,8 @@ async def handle_brief_daily(
             "contour_items": len(content.contour_items),
             "weak_items": len(content.weak_signal),
             "patch_items": len(content.patches),
+            "stack_actions": len(content.stack_actions),
+            "stack_plan": len(content.stack_plan),
         },
     )
     ctx.set_progress(percent=100, message="brief created")
