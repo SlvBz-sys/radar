@@ -14,6 +14,8 @@ services:
       RADAR_VAULT_ROOT: /vault
       RADAR_MIGRATIONS_DIR: /app/migrations
       RADAR_SOURCES_FILE: /app/config/sources.yaml
+      RADAR_SOURCES_NOTE: _sources.md
+      RADAR_SOURCES_SYNC_SECONDS: 60
     volumes:
       - radar-data:/data
       - ${VAULT_HOST_PATH:-./vault}:/vault

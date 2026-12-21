@@ -370,6 +370,7 @@ def test_core_schedules_and_handlers_metadata() -> None:
         "core.backup",
         "core.integrity",
         "core.status_note",
+        "core.sync_sources",
         "core.prune_jobs",
     }
     assert schedules["core.backup"].kind == "cron"
@@ -378,19 +379,32 @@ def test_core_schedules_and_handlers_metadata() -> None:
     assert schedules["core.integrity"].cron == "0 4 * * 0"
     assert schedules["core.status_note"].kind == "interval"
     assert schedules["core.status_note"].interval_seconds == 900
+    assert schedules["core.sync_sources"].kind == "interval"
+    assert schedules["core.sync_sources"].interval_seconds == 60
+    assert schedules["core.sync_sources"].misfire_policy == "coalesce"
     assert schedules["core.prune_jobs"].cron == "30 4 * * *"
     assert schedules["core.prune_jobs"].misfire_policy == "skip"
     assert all(spec.timezone == "Europe/Moscow" for spec in schedules.values())
+
+    custom_schedules = {
+        spec.id: spec for spec in build_core_schedules("UTC", sources_sync_seconds=120)
+    }
+    assert custom_schedules["core.sync_sources"].interval_seconds == 120
+    assert custom_schedules["core.sync_sources"].timezone == "UTC"
 
     handlers = {spec.type: spec for spec in build_maintenance_handlers()}
     assert set(handlers) == {
         "core.backup",
         "core.integrity",
         "core.status_note",
+        "core.sync_sources",
         "core.prune_jobs",
     }
     assert all(spec.concurrency_group == "maintenance" for spec in handlers.values())
-    assert all(spec.priority == 10 for spec in handlers.values())
+    assert handlers["core.sync_sources"].priority == 20
+    assert all(
+        spec.priority == 10 for name, spec in handlers.items() if name != "core.sync_sources"
+    )
 
 
 def test_backup_file_permissions_and_existing_db_not_modified(

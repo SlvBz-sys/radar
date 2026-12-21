@@ -9,11 +9,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 from typer.testing import CliRunner
 
 from radar.app import create_app
+from radar.core.collect.config import SourcesFile
 from radar.core.collect.fetch import source_poll_schedule_id
+from radar.core.collect.vault_sources import render_sources_note
 from radar.core.db import Database
 from radar.core.repositories.schedules import SchedulesRepo
 from radar.core.repositories.sources import SourcesRepo
@@ -81,10 +82,9 @@ def _invoke(args: list[str]):  # type: ignore[no-untyped-def]
 
 
 def _write_sources(cli_env: dict[str, str], sources: list[dict[str, Any]]) -> None:
-    Path(cli_env["sources_file"]).write_text(
-        yaml.safe_dump({"version": 1, "sources": sources}),
-        encoding="utf-8",
-    )
+    parsed = SourcesFile.model_validate({"version": 1, "sources": sources})
+    note = Path(cli_env["vault"]) / "_sources.md"
+    note.write_text(render_sources_note(parsed), encoding="utf-8")
 
 
 def _rss(endpoint: str = "https://example.com/feed", *, source_id: str = "hn") -> dict[str, Any]:
@@ -148,9 +148,13 @@ def test_sources_sync_list_enable_and_errors(cli_env: dict[str, str]) -> None:
     assert missing.exit_code == 1
     assert "Source not found" in missing.output
 
-    # Invalid config: non-zero exit, existing DB state untouched.
-    Path(cli_env["sources_file"]).write_text(
-        "version: 1\nsources:\n  - {id: hn, title: X, adapter: rss, endpoint: 'https://e.example/f', poll_interval: 1m}\n",
+    # Invalid note: non-zero exit, existing DB state untouched.
+    note = Path(cli_env["vault"]) / "_sources.md"
+    note.write_text(
+        "<!-- radar:sources:start -->\n```yaml\n"
+        "version: 1\nsources:\n"
+        "  - {id: hn, title: X, adapter: rss, endpoint: 'https://e.example/f', poll_interval: 1m}\n"
+        "```\n<!-- radar:sources:end -->\n",
         encoding="utf-8",
     )
     invalid = _invoke(["sources", "sync"])
@@ -159,10 +163,10 @@ def test_sources_sync_list_enable_and_errors(cli_env: dict[str, str]) -> None:
     unchanged = SourcesRepo(db).get("hn")
     assert unchanged is not None and unchanged.endpoint == "https://example.com/feed"
 
-    Path(cli_env["sources_file"]).unlink()
+    note.unlink()
     missing_file = _invoke(["sources", "sync"])
     assert missing_file.exit_code == 1
-    assert "Cannot read sources config" in missing_file.output
+    assert "Sources note not found" in missing_file.output
 
 
 def test_sources_test_cli_is_dry_run(cli_env: dict[str, str]) -> None:

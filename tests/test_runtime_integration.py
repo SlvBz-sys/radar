@@ -51,7 +51,13 @@ async def test_serve_async_seeds_core_schedules_idempotently(
         await asyncio.wait_for(task1, timeout=3.0)
 
     schedules = {row.id: row for row in SchedulesRepo(database).list()}
-    expected = {"core.backup", "core.integrity", "core.status_note", "core.prune_jobs"}
+    expected = {
+        "core.backup",
+        "core.integrity",
+        "core.status_note",
+        "core.sync_sources",
+        "core.prune_jobs",
+    }
     assert expected <= set(schedules)
     assert all(schedules[schedule_id].owner == "core" for schedule_id in expected)
     next_runs = {schedule_id: schedules[schedule_id].next_run_at for schedule_id in expected}

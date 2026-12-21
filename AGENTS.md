@@ -48,7 +48,7 @@ Core состоит из пяти подсистем: **сбор, хранени
   Машинные файлы — только через `write_machine_file` и только своим `owner`.
 - `raw_items` обновляются на месте: `revision += 1`, `content_changed_at = now` при изменении
   контента. Сырьё не удаляется.
-- Конфиг источников применяется только вручную: `radar sources sync`; `serve` YAML не следит.
+- Источник правды по источникам — `Radar/_sources.md` в vault; `core.sync_sources` применяет его автоматически (ошибка в заметке не меняет БД). `config/sources.yaml` — legacy-список для `radar sources export-vault`.
 - Миграции только вперёд, отдельными файлами `migrations/core/NNNN_name.sql`; ошибка
   миграции откатывает и схему, и запись в `schema_migrations`.
 - Секреты и пароли — только в `.env`; логи JSON в stdout, `event` — `snake_case` на английском.

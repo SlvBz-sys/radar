@@ -1,0 +1,36 @@
+# Sources sync
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically; edit `{{ note_path }}` instead.
+
+- note: `{{ note_path }}`
+- status: {{ 'ERROR' if note_error else 'OK' }}
+{% if note_error %}
+- error: {{ note_error }}
+{% endif %}
+
+## Last apply
+{% if report %}
+- created: {{ report.created }}
+- updated: {{ report.updated }}
+- disabled: {{ report.disabled }}
+- unchanged: {{ report.unchanged }}
+{% else %}
+- not applied
+{% endif %}
+{% if pending_removals %}
+- pending removals (disabled after {{ grace_scans }} valid scans):
+{% for item in pending_removals %}
+  - `{{ item.id }}` — scan {{ item.count }}/{{ grace_scans }}
+{% endfor %}
+{% else %}
+- pending removals: none
+{% endif %}
+
+## Sources
+{% if sources %}
+{% for source in sources %}- **{{ source.id }}** — {{ source.status }}, enabled={{ 'yes' if source.enabled else 'no' }}, failures={{ source.consecutive_failures }}, last_success={{ (source.last_success_at | utc) or 'never' }}{% if source.last_error %}, error={{ source.last_error | truncate(160) }}{% endif %}
+{% endfor %}
+{% else %}
+- none configured
+{% endif %}

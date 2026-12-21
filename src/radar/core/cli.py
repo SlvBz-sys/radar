@@ -13,9 +13,12 @@ import typer
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
+from radar.core.collect.config import load_sources_file
 from radar.core.collect.dryrun import SourceTestResult, dry_run_source
 from radar.core.collect.http import AsyncHttpClient
-from radar.core.collect.sync import enable_source, sync_sources
+from radar.core.collect.sync import enable_source
+from radar.core.collect.vault_sources import write_sources_note
+from radar.core.collect.vault_sync import REMOVAL_GRACE_SCANS, sync_vault_sources
 from radar.core.config import LOG_LEVELS, Settings
 from radar.core.constants import BACKUP_LAST_KEY
 from radar.core.db import Database
@@ -641,19 +644,48 @@ def register_core_commands(app: typer.Typer, *, module_loader: ModuleLoader) -> 
 
     @sources_app.command("sync")
     def sources_sync(ctx: typer.Context) -> None:
-        """Validate sources.yaml and apply it atomically (the only way to change sources)."""
+        """Read Radar/_sources.md and apply it atomically (also runs every minute)."""
         settings = _load_settings(ctx)
         db = _ready_db(settings)
         try:
-            report = sync_sources(settings, db, now=now_utc())
+            outcome = sync_vault_sources(settings, db, now=now_utc())
         except (ConfigError, OSError, DatabaseError) as exc:
             typer.echo(f"Sources sync failed: {exc}", err=True)
             raise typer.Exit(code=1) from exc
+        if outcome.error is not None or outcome.report is None:
+            typer.echo(f"Sources sync failed: {outcome.error}", err=True)
+            raise typer.Exit(code=1)
+        report = outcome.report
         typer.echo(
             "Sources sync: "
             f"created={report.created} updated={report.updated} "
             f"disabled={report.disabled} unchanged={report.unchanged}"
         )
+        if outcome.pending_removals:
+            pending = ", ".join(
+                f"{item.id} ({item.count}/{REMOVAL_GRACE_SCANS})"
+                for item in outcome.pending_removals
+            )
+            typer.echo(f"Pending removals (disabled after next valid sync): {pending}")
+
+    @sources_app.command("export-vault")
+    def sources_export_vault(
+        ctx: typer.Context,
+        force: Annotated[
+            bool,
+            typer.Option("--force", help="Overwrite an existing sources note."),
+        ] = False,
+    ) -> None:
+        """Create Radar/_sources.md from the legacy config/sources.yaml."""
+        settings = _load_settings(ctx)
+        try:
+            parsed = load_sources_file(settings.sources_file)
+            path = settings.resolved_sources_note
+            write_sources_note(path, parsed, overwrite=force)
+        except (ConfigError, OSError) as exc:
+            typer.echo(f"Cannot export sources note: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+        typer.echo(f"Exported {len(parsed.sources)} source(s) to {path}")
 
     @sources_app.command("list")
     def sources_list(

@@ -7,7 +7,12 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from radar.core.collect.config import SourceConfig, load_sources_file, source_options
+from radar.core.collect.config import (
+    SourceConfig,
+    SourcesFile,
+    load_sources_file,
+    source_options,
+)
 from radar.core.collect.fetch import FETCH_SOURCE_JOB_TYPE, source_poll_schedule_id
 from radar.core.config import Settings
 from radar.core.contracts import ScheduleSpec
@@ -71,15 +76,26 @@ def sync_sources(
     *,
     now: datetime | None = None,
 ) -> SyncReport:
-    """Validate sources file and apply it transactionally.
+    """Validate the legacy YAML file and apply it transactionally (seed/export helper)."""
+    parsed = load_sources_file(settings.sources_file)
+    return apply_sources_snapshot(settings, db, parsed, now=now)
+
+
+def apply_sources_snapshot(
+    settings: Settings,
+    db: Database,
+    parsed: SourcesFile,
+    *,
+    now: datetime | None = None,
+) -> SyncReport:
+    """Apply an already validated sources snapshot transactionally.
 
     - New sources are inserted; schedules are created with now + deterministic jitter.
     - Changes to adapter/endpoint/poll_interval reset etag/last_modified/cursor/failures.
     - Re-enabling a disabled source resets failures and reschedules the next poll.
-    - Sources removed from YAML are kept (disabled) together with their raw items.
-    - Validation happens before any DB write; the whole apply is one transaction.
+    - Sources removed from the snapshot are kept (disabled) together with their raw items.
+    - The whole apply is one transaction.
     """
-    parsed = load_sources_file(settings.sources_file)
     now_dt = now if now is not None else now_utc()
     now_s = format_utc(now_dt)
     created = updated = disabled = unchanged = 0

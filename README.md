@@ -53,7 +53,8 @@ radar doctor
 | `radar schedule list [--json]` | Список расписаний |
 | `radar schedule run-now <id>` | Внеочередная постановка задачи расписания |
 | `radar schedule enable\|disable <id>` | Включить/выключить расписание |
-| `radar sources sync` | Провалидировать `sources.yaml` и применить транзакцией |
+| `radar sources sync` | Прочитать `Radar/_sources.md` и применить изменения транзакцией |
+| `radar sources export-vault` | Создать `Radar/_sources.md` из `config/sources.yaml` (одноразовый экспорт) |
 | `radar sources list [--json]` | Источники, статусы и runtime-состояние |
 | `radar sources test <id>` | Сухой прогон источника (ничего не пишет в БД) |
 | `radar sources enable <id>` | Сбросить ошибки/dead и включить опрос |
@@ -78,10 +79,38 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 |---|---|---|
 | `core.backup` | ежедневно 03:00 (таймзона `RADAR_TIMEZONE`) | `VACUUM INTO /data/backups/radar-YYYYMMDD-HHMMSS.db`, `PRAGMA quick_check`, ротация до `RADAR_BACKUP_KEEP` (по умолчанию 7); перед запуском проверяет свободное место |
 | `core.integrity` | воскресенье 04:00 | `PRAGMA integrity_check` + `PRAGMA optimize`, результат в `kv` и статус-заметке |
+| `core.sync_sources` | каждые 60 секунд (настраивается `RADAR_SOURCES_SYNC_SECONDS`) | читает `Radar/_sources.md`, валидирует YAML и применяет изменения источников; пишет `_machine/sources.md` |
 | `core.status_note` | каждые 15 минут | перезаписывает `_machine/_status.md` в vault: БД, очередь, источники, расписания, бэкапы, integrity |
 | `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
 
-Ручной запуск: `radar backup` или `radar jobs enqueue core.status_note` (при работающем `serve`).
+Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
+`radar jobs enqueue core.sync_sources` (при работающем `serve`).
+
+## Источники в Obsidian
+
+Источник правды — заметка `Radar/_sources.md` (в контейнере `/vault/_sources.md`). Она
+синхронизируется вместе с vault через Syncthing; `core.sync_sources` проверяет её каждую
+минуту, поэтому новые и изменённые источники подхватываются без перезапуска.
+
+````markdown
+<!-- radar:sources:start -->
+```yaml
+version: 1
+sources:
+  - id: hn
+    title: Hacker News
+    adapter: rss
+    endpoint: https://news.ycombinator.com/rss
+    poll_interval: 30m
+    tags: [ai, dev]
+    enabled: true
+```
+<!-- radar:sources:end -->
+````
+
+- Ошибка YAML/валидации оставляет действующую конфигурацию без изменений и показывается в `Radar/_machine/sources.md`.
+- Удалённый из списка источник отключается после двух подряд валидных сканов без него; `raw_items` сохраняются.
+- `radar sources export-vault` создаёт заметку из `config/sources.yaml` (файл в репозитории остаётся исходным списком для экспорта/бэкапа). Ручной `radar sources sync` запускает ту же синхронизацию немедленно.
 
 ## Модули
 
@@ -126,7 +155,9 @@ docker compose logs -f radar
 - `RADAR_DATA_DIR` — каталог runtime-данных (по умолчанию `/data`; локально `.data`);
 - `RADAR_VAULT_ROOT` — папка `Radar/` внутри Obsidian vault (по умолчанию `/vault`);
 - `RADAR_MIGRATIONS_DIR` — каталог SQL-миграций (по умолчанию `migrations`);
-- `RADAR_SOURCES_FILE` — путь к реестру источников (по умолчанию `config/sources.yaml`);
+- `RADAR_SOURCES_FILE` — legacy-файл `config/sources.yaml` для `radar sources export-vault` (по умолчанию `config/sources.yaml`);
+- `RADAR_SOURCES_NOTE` — путь к заметке источников относительно vault (по умолчанию `_sources.md`);
+- `RADAR_SOURCES_SYNC_SECONDS` — интервал автосинка источников, 60…3600 с (по умолчанию 60);
 - `RADAR_MODULES_FILE` — путь к конфигу модулей (по умолчанию `config/modules.yaml`);
 - `RADAR_TIMEZONE` — таймзона cron и рендера (по умолчанию `Europe/Moscow`);
 - `RADAR_LOG_LEVEL` — `DEBUG/INFO/WARNING/ERROR`;
@@ -148,7 +179,8 @@ src/radar/core/         код core: contracts, collect, repositories, jobs, sch
   doctor.py             health/doctor проверки
   config.py  db.py  migrations.py  logging.py  clock.py  timeutil.py
   modules.py            LoadedModules: валидация и объединение модулей без их импорта
-  collect/              sources.yaml schema, HTTP-клиент, RSS/GitHub адаптеры, sync, fetch_source
+  collect/              sources schema, HTTP-клиент, RSS/GitHub адаптеры, sync, fetch_source,
+                        чтение/экспорт _sources.md и автосинк из vault
   jobs/                 registry, context, asyncio WorkerPool
   scheduler/            cron/interval math, SchedulerLoop, seeding
   vault/                paths/slug, Jinja2 templates, VaultFormatter, встроенные шаблоны

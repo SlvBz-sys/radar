@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import shutil
 import sqlite3
 from dataclasses import dataclass
@@ -12,12 +14,15 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
 
+from radar.core.collect.sync import SyncReport
+from radar.core.collect.vault_sync import REMOVAL_GRACE_SCANS, VaultSyncOutcome, sync_vault_sources
 from radar.core.config import Settings
 from radar.core.constants import (
     BACKUP_LAST_KEY,
     HEARTBEAT_KEY,
     INTEGRITY_LAST_KEY,
     PRUNE_LAST_KEY,
+    SOURCES_STATUS_SIGNATURE_KEY,
 )
 from radar.core.contracts import HandlerSpec, JobContext, ScheduleSpec
 from radar.core.db import Database, open_connection
@@ -30,6 +35,7 @@ from radar.core.timeutil import format_utc
 
 BACKUP_SPACE_MARGIN_BYTES = 5 * 1024 * 1024
 STATUS_NOTE_PATH = "_machine/_status.md"
+SOURCES_STATUS_NOTE_PATH = "_machine/sources.md"
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +278,130 @@ async def handle_status_note(ctx: JobContext, payload: Any) -> None:
     )
 
 
+def _sync_report_context(report: SyncReport | None) -> dict[str, int] | None:
+    if report is None:
+        return None
+    return {
+        "created": report.created,
+        "updated": report.updated,
+        "disabled": report.disabled,
+        "unchanged": report.unchanged,
+    }
+
+
+async def handle_sync_sources(ctx: JobContext, payload: Any) -> None:
+    del payload
+    now = ctx.clock.now()
+    ctx.set_progress(percent=10, message="reading sources note")
+    outcome = sync_vault_sources(ctx.config, ctx.db, now=now)
+
+    if outcome.error is not None:
+        ctx.log.warning(
+            "sources note sync skipped: %s",
+            outcome.error,
+            extra={"event": "sources_note_sync_error"},
+        )
+    else:
+        report = outcome.report
+        assert report is not None  # a successful outcome always carries a report
+        ctx.log.info(
+            "sources note synced: created=%d updated=%d disabled=%d unchanged=%d",
+            report.created,
+            report.updated,
+            report.disabled,
+            report.unchanged,
+            extra={
+                "event": "sources_note_synced",
+                "sources_created": report.created,
+                "sources_updated": report.updated,
+                "sources_disabled": report.disabled,
+                "sources_unchanged": report.unchanged,
+            },
+        )
+        if outcome.pending_removals:
+            ctx.log.warning(
+                "sources pending removal (will disable after %d scans): %s",
+                REMOVAL_GRACE_SCANS,
+                ", ".join(f"{item.id} ({item.count})" for item in outcome.pending_removals),
+                extra={"event": "sources_note_pending_removal"},
+            )
+
+    await _write_sources_status_note(ctx, outcome, now=now)
+    ctx.set_progress(percent=100, message="sources sync complete")
+
+
+async def _write_sources_status_note(
+    ctx: JobContext,
+    outcome: VaultSyncOutcome,
+    *,
+    now: datetime,
+) -> None:
+    """Rewrite ``_machine/sources.md`` only when the visible sources state changes."""
+    sources = SourcesRepo(ctx.db).list()
+    report_ctx = _sync_report_context(outcome.report)
+    signature_payload: dict[str, Any] = {
+        "note_path": str(ctx.config.sources_note),
+        "note_error": outcome.error,
+        "report": report_ctx,
+        "pending_removals": [
+            {"id": item.id, "count": item.count} for item in outcome.pending_removals
+        ],
+        "sources": [
+            {
+                "id": source.id,
+                "title": source.title,
+                "adapter": source.adapter,
+                "endpoint": source.endpoint,
+                "enabled": source.enabled,
+                "status": source.status,
+                "consecutive_failures": source.consecutive_failures,
+                "last_success_at": (
+                    format_utc(source.last_success_at)
+                    if source.last_success_at is not None
+                    else None
+                ),
+                "last_error": source.last_error,
+            }
+            for source in sources
+        ],
+    }
+    encoded = json.dumps(
+        signature_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    signature = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    kv = KvRepo(ctx.db)
+    target = ctx.config.vault_root / SOURCES_STATUS_NOTE_PATH
+    if kv.get_json(SOURCES_STATUS_SIGNATURE_KEY) == signature and target.is_file():
+        return
+
+    artifact = ctx.vault.write_machine_file(
+        owner="core",
+        path=SOURCES_STATUS_NOTE_PATH,
+        template="core:sources_note.md.j2",
+        context={
+            "generated_at": now,
+            "note_path": str(ctx.config.sources_note),
+            "note_error": outcome.error,
+            "report": report_ctx,
+            "pending_removals": outcome.pending_removals,
+            "grace_scans": REMOVAL_GRACE_SCANS,
+            "sources": sources,
+        },
+        frontmatter={
+            "type": "radar-sources",
+            "generator": "radar",
+            "owner": "core",
+            "generated_at": format_utc(now),
+        },
+    )
+    kv.set_json(SOURCES_STATUS_SIGNATURE_KEY, signature, now=now)
+    ctx.log.info(
+        "sources status note updated: %s",
+        artifact.path,
+        extra={"event": "sources_status_note_updated"},
+    )
+
+
 async def handle_prune_jobs(ctx: JobContext, payload: Any) -> None:
     del payload
     now = ctx.clock.now()
@@ -332,6 +462,17 @@ def build_maintenance_handlers() -> list[HandlerSpec]:
             backoff_max_seconds=300.0,
         ),
         HandlerSpec(
+            type="core.sync_sources",
+            payload_model=EmptyPayload,
+            run=handle_sync_sources,
+            concurrency_group="maintenance",
+            priority=20,
+            timeout_seconds=60,
+            max_attempts=2,
+            backoff_base_seconds=30.0,
+            backoff_max_seconds=300.0,
+        ),
+        HandlerSpec(
             type="core.prune_jobs",
             payload_model=EmptyPayload,
             run=handle_prune_jobs,
@@ -345,7 +486,11 @@ def build_maintenance_handlers() -> list[HandlerSpec]:
     ]
 
 
-def build_core_schedules(timezone: str) -> list[ScheduleSpec]:
+def build_core_schedules(
+    timezone: str,
+    *,
+    sources_sync_seconds: int = 60,
+) -> list[ScheduleSpec]:
     return [
         ScheduleSpec(
             id="core.backup",
@@ -375,6 +520,16 @@ def build_core_schedules(timezone: str) -> list[ScheduleSpec]:
             timezone=timezone,
             misfire_policy="coalesce",
             grace_seconds=300,
+            payload={},
+        ),
+        ScheduleSpec(
+            id="core.sync_sources",
+            job_type="core.sync_sources",
+            kind="interval",
+            interval_seconds=sources_sync_seconds,
+            timezone=timezone,
+            misfire_policy="coalesce",
+            grace_seconds=60,
             payload={},
         ),
         ScheduleSpec(

@@ -18,6 +18,9 @@ def test_defaults() -> None:
     assert settings.resolved_backup_dir == Path("/data/backups")
     assert settings.vault_root == Path("/vault")
     assert settings.migrations_dir == Path("migrations")
+    assert settings.sources_note == Path("_sources.md")
+    assert settings.resolved_sources_note == Path("/vault/_sources.md")
+    assert settings.sources_sync_seconds == 60
     assert settings.timezone == "Europe/Moscow"
     assert settings.log_level == "INFO"
     assert settings.http_timeout_seconds == 20.0
@@ -45,6 +48,8 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("RADAR_LOG_LEVEL", "DEBUG")
     monkeypatch.setenv("RADAR_HTTP_TIMEOUT_SECONDS", "30")
     monkeypatch.setenv("RADAR_SCHEDULER_TICK_SECONDS", "5")
+    monkeypatch.setenv("RADAR_SOURCES_NOTE", "notes/sources.md")
+    monkeypatch.setenv("RADAR_SOURCES_SYNC_SECONDS", "120")
     monkeypatch.setenv("RADAR_CONCURRENCY__FETCH", "8")
     monkeypatch.setenv("RADAR_CONCURRENCY__CPU", "2")
 
@@ -56,6 +61,9 @@ def test_env_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert settings.log_level == "DEBUG"
     assert settings.http_timeout_seconds == 30.0
     assert settings.scheduler_tick_seconds == 5.0
+    assert settings.sources_note == Path("notes/sources.md")
+    assert settings.resolved_sources_note == tmp_path / "vault" / "notes/sources.md"
+    assert settings.sources_sync_seconds == 120
     assert settings.concurrency.fetch == 8
     assert settings.concurrency.cpu == 2
 
@@ -96,6 +104,8 @@ def test_env_file_loading(tmp_path: Path) -> None:
         {"http_per_host_concurrency": 0},
         {"http_global_concurrency": 65},
         {"scheduler_tick_seconds": 0},
+        {"sources_sync_seconds": 59},
+        {"sources_sync_seconds": 3601},
         {"job_retention_days": -1},
         {"backup_keep": 0},
         {"worker_id": ""},
@@ -126,6 +136,7 @@ def test_derived_paths_and_ensure_data_dirs(tmp_path: Path) -> None:
     )
     assert settings.resolved_db_path == custom_db_dir / "radar.db"
     assert settings.resolved_backup_dir == backup_dir
+    assert settings.resolved_sources_note == vault / "_sources.md"
 
     settings.ensure_data_dirs()
     for directory in (data_dir, custom_db_dir, backup_dir):

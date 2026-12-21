@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     )
 
     sources_file: Path = Path("config/sources.yaml")
+    sources_note: Path = Path("_sources.md")
+    sources_sync_seconds: int = Field(default=60, ge=60, le=3600)
     modules_file: Path = Path("config/modules.yaml")
 
     data_dir: Path = Path("/data")
@@ -104,6 +106,12 @@ class Settings(BaseSettings):
     @property
     def resolved_backup_dir(self) -> Path:
         return self.backup_dir if self.backup_dir is not None else self.data_dir / "backups"
+
+    @property
+    def resolved_sources_note(self) -> Path:
+        if self.sources_note.is_absolute():
+            return self.sources_note
+        return self.vault_root / self.sources_note
 
     def ensure_data_dirs(self) -> None:
         """Create runtime data and backup directories with owner-only permissions."""

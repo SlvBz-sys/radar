@@ -65,6 +65,8 @@ def test_env_example_is_valid_for_settings() -> None:
     assert settings.vault_root == Path("/vault")
     assert settings.migrations_dir == Path("migrations")
     assert settings.sources_file == Path("config/sources.yaml")
+    assert settings.sources_note == Path("_sources.md")
+    assert settings.sources_sync_seconds == 60
     assert settings.timezone == "Europe/Moscow"
     text = env_example.read_text(encoding="utf-8")
     assert "VAULT_HOST_PATH=./vault" in text
@@ -76,3 +78,4 @@ def test_core_templates_are_present_in_repo() -> None:
     assert (templates / "formatter_test.md.j2").is_file()
     assert (templates / "formatter_machine.md.j2").is_file()
     assert (templates / "status_note.md.j2").is_file()
+    assert (templates / "sources_note.md.j2").is_file()

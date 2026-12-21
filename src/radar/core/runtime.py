@@ -83,7 +83,13 @@ async def serve_async(
 
     seed_schedules(
         db,
-        [("core", spec) for spec in build_core_schedules(settings.timezone)]
+        [
+            ("core", spec)
+            for spec in build_core_schedules(
+                settings.timezone,
+                sources_sync_seconds=settings.sources_sync_seconds,
+            )
+        ]
         + list(loaded.schedules()),
         clock.now(),
     )
