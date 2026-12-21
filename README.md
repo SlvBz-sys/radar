@@ -18,10 +18,12 @@ Docker-упаковка, каркас модулей (миграции, обра
 детерминированная обработка сырья (очистка, дубли, сюжеты, темы, сущности, версии и
 тренды), ежедневный и недельный брифинг в Obsidian, «Мой стек» с
 релизами/EOL/регрессиями/патчами/ценами API и обратная связь по тегам
-`#radar/up`, `#radar/noise`, `#radar/follow` с весами тем/источников. Переводчик брифинга
+чекбоксами `👍 полезно`, `🔇 шум`, `👀 следить` (и старыми тегами `#radar/up`, `#radar/noise`,
+`#radar/follow`) с весами тем/источников. Переводчик брифинга
 на русский работает через **OpenCode Go API** при наличии `OPENCODE_API_KEY` и откатывается
 на оригинал при его отсутствии. Модуль `deep` строит доказательные deep-брифинги по
-команде `!deep` в `inbox.md` или тегу `#deep` на пункте дневного брифинга. Следующий
+команде `!deep` в `inbox.md`, чекбоксу `🔍 разобрать` или тегу `#deep` на пункте дневного
+брифинга. Следующий
 бизнес-модуль (`samari`) подключается отдельно через `config/modules.yaml`.
 
 ## Быстрый старт
@@ -95,7 +97,7 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `stack.update` (модуль) | каждые 30 минут (`interval_seconds`) | читает `_stack-*.md`, сопоставляет стек с recent `raw_items` и endoflife.date, пишет `_machine/stack.md` |
 | `brief.daily` (модуль) | ежедневно 07:00 (таймзона из `config.brief`) | создаёт `Radar/YYYY-MM-DD.md` — утренний брифинг из `processing_*_v1` и `stack_*_v1` (write-once, без ИИ), журналирует пункты в `mod_brief_items` |
 | `brief.weekly` (модуль) | воскресенье 07:00 (`weekly_cron`) | создаёт `Radar/reviews/YYYY-Www.md` — недельный обзор тем, стека и обратной связи (write-once) |
-| `feedback.scan` (модуль) | каждые 15 минут (`interval_seconds`) | читает `#radar/up`, `#radar/noise`, `#radar/follow` из заметок брифинга и пересчитывает веса тем/источников; `_machine/feedback.md` |
+| `feedback.scan` (модуль) | каждые 15 минут (`interval_seconds`) | читает чекбоксы `👍/🔇/👀` (и старые теги `#radar/*`) из заметок брифинга и пересчитывает веса тем/источников; `_machine/feedback.md` |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -224,8 +226,9 @@ write-once `create_note`. Повторный запуск в тот же ден�
 - строка `!deep [express|standard|max] <вопрос>` в `Radar/inbox.md` (алиасы уровней:
   `экспресс`, `стандарт`, `максимум`); кодовые блоки игнорируются; дубликаты вопросов
   дедуплицируются;
-- тег `#deep` на пункте дневного брифинга, связь с сюжетом через `mod_brief_items`
-  (`story_key`); тег внутри inline-кода не считается.
+- чекбокс `- [x] 🔍 разобрать` (или старый тег `#deep`) на пункте дневного брифинга,
+  связь с сюжетом через `mod_brief_items` (`story_key`); снятый `[ ]`, чекбокс/тег внутри
+  inline-кода не считаются.
 
 Новая заявка ставит задачу `deep.research` (группа `llm`, приоритет 20–30):
 планировщик (`fast`) → поиск по архиву `raw_items_fts` → опциональный веб-поиск →
@@ -252,12 +255,17 @@ limiter выключен, Valkey/Redis не требуется).
 
 ### `feedback` — реакции и веса
 
-Модуль читает ваши заметки **только на чтение** (файлы не изменяются). Теги на пунктах
-брифинга связываются с сюжетами через `mod_brief_items`:
+Модуль читает ваши заметки **только на чтение** (файлы не изменяются). Под каждым
+сюжетным пунктом брифинга шаблон рисует чекбоксы, которые связываются с сюжетами через
+`mod_brief_items`:
 
-- `#radar/up` — полезно, повышает вес темы/источника;
-- `#radar/follow` — следить внимательнее, слабо повышает;
-- `#radar/noise` — шум, понижает вес.
+- `[x] 👍 полезно` — повышает вес темы/источника;
+- `[x] 👀 следить` — следить внимательнее, слабо повышает;
+- `[x] 🔇 шум` — шум, понижает вес;
+- снятый чекбокс `[ ]` убирает реакцию.
+
+Старые теги `#radar/up`, `#radar/noise`, `#radar/follow` и `#deep` по-прежнему
+поддерживаются; если на пункте есть и тег, и чекбокс, реакция считается один раз.
 
 Формула веса: `clamp(1 + 0.10*up + 0.05*follow - 0.15*noise, 0.5, 1.5)`. Веса хранятся в
 `mod_feedback_topic_weights` / `mod_feedback_source_weights` (вьюхи
@@ -354,7 +362,7 @@ scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
 src/radar/bootstrap.py  загрузчик включённых модулей из config/modules.yaml
 src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
-src/radar/ai/            AI-слой (DeepSeek client, budget, translation cache), вне core
+src/radar/ai/            AI-слой (OpenCode Go client, budget, translation cache, web search), вне core
 src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
 src/radar/modules/ai/    shell-модуль миграций AI-таблиц (mod_ai_calls/translations)
 src/radar/modules/brief/  M8: selection and Jinja2 template for daily brief YYYY-MM-DD.md

@@ -646,7 +646,11 @@ async def test_brief_handler_creates_note_and_is_write_once(
         in text
     )
     assert "## 🤔 Обратная связь" in text
-    assert "#radar/up" in text
+    assert text.count("- [ ] 👍 полезно") == 3
+    assert text.count("- [ ] 🔇 шум") == 3
+    assert text.count("- [ ] 👀 следить") == 3
+    assert text.count("- [ ] 🔍 разобрать") == 3
+    assert "Отмечайте чекбоксы" in text
 
     with brief_db.read() as conn:
         artifact = conn.execute(

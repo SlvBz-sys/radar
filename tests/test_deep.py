@@ -802,3 +802,93 @@ async def test_deep_note_renders_warnings_when_web_fails(
     note_text = (settings.vault_root / stored.result_path).read_text(encoding="utf-8")
     assert "## Замечания" in note_text
     assert "web search failed: HTTP 403: web search off" in note_text
+
+
+async def test_deep_watch_checkbox_requests_and_legacy_tags(
+    settings: Settings,
+    deep_db: Database,
+    deep_module: Any,
+) -> None:
+    brief_module = build_brief({})
+    assert brief_module.migrations_dir is not None
+    apply_pending(deep_db, brief_module.migrations_dir, scope="module:brief")
+    BriefRepo(deep_db).replace_brief_items(
+        note_path="2026-12-22.md",
+        date_iso="2026-12-22",
+        items=[
+            BriefItemRecord(
+                section="ai",
+                story_key="key-unchecked",
+                story_id=10,
+                title="Unchecked box item",
+                url="https://example.com/unchecked",
+                source_id="src",
+                topic_id="ai-models",
+                contour="ai",
+            ),
+            BriefItemRecord(
+                section="contour",
+                story_key="key-checked",
+                story_id=20,
+                title="Checked box item",
+                url="https://example.com/checked",
+                source_id="src",
+                topic_id="proxmox-virtualization",
+                contour="homelab",
+            ),
+            BriefItemRecord(
+                section="weak",
+                story_key="key-legacy",
+                story_id=30,
+                title="Legacy tag item",
+                url="https://example.com/legacy",
+                source_id="src",
+                topic_id="devops",
+                contour="devops",
+            ),
+        ],
+        now=T0,
+    )
+    note = settings.vault_root / "2026-12-22.md"
+    base_text = """# ☀️ Радар
+
+1. [Unchecked box item](<https://example.com/unchecked>) — excerpt
+   - meta
+   - [ ] 👍 полезно
+   - [ ] 🔍 разобрать
+
+2. [Checked box item](<https://example.com/checked>) — excerpt
+   - meta
+   - [x] 🔍 разобрать
+
+3. [Legacy tag item](<https://example.com/legacy>) — excerpt #deep
+   - meta
+"""
+    note.write_text(base_text, encoding="utf-8")
+    ctx = _context(settings, deep_db, deep_module)
+    await handle_deep_watch(
+        ctx, deep_module.handlers[0].payload_model.model_validate({}), config=DeepConfig()
+    )
+    requests = repo_requests(deep_db)
+    assert len(requests) == 2
+    by_key = {request.source_ref.split(":", 1)[1]: request for request in requests}
+    assert set(by_key) == {"key-checked", "key-legacy"}
+    assert by_key["key-checked"].source == "brief"
+    assert by_key["key-checked"].question == "Checked box item"
+    assert by_key["key-checked"].level == "standard"
+    assert by_key["key-checked"].context["story_key"] == "key-checked"
+    assert by_key["key-legacy"].source == "brief"
+    jobs = JobsRepo(deep_db).list(type_name="deep.research")
+    assert len(jobs) == 2
+
+    # Unchecking and re-checking the box does not remove or duplicate the request.
+    note.write_text(base_text.replace("- [x] 🔍 разобрать", "- [ ] 🔍 разобрать"), encoding="utf-8")
+    await handle_deep_watch(
+        ctx, deep_module.handlers[0].payload_model.model_validate({}), config=DeepConfig()
+    )
+    note.write_text(base_text, encoding="utf-8")
+    await handle_deep_watch(
+        ctx, deep_module.handlers[0].payload_model.model_validate({}), config=DeepConfig()
+    )
+    assert len(repo_requests(deep_db)) == 2
+    assert len(JobsRepo(deep_db).list(type_name="deep.research")) == 2

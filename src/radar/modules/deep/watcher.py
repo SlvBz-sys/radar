@@ -1,4 +1,4 @@
-"""Watcher for !deep commands in inbox.md and #deep tags on brief notes."""
+"""Watcher for !deep commands in inbox.md and #deep/checkbox requests on brief notes."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ DEEP_COMMAND_RE = re.compile(
     re.IGNORECASE,
 )
 DEEP_TAG_RE = re.compile(r"#deep\b", re.IGNORECASE)
+TASK_LINE_RE = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^\s*```")
 LEVEL_MAP = {
     "express": "express",
@@ -56,6 +57,15 @@ def _match_brief_item(line: str, items: list[dict[str, object]]) -> dict[str, ob
     return None
 
 
+def _checkbox_requests_deep(visible: str) -> bool:
+    """Return True when a checked brief checkbox asks for a deep brief."""
+    match = TASK_LINE_RE.match(visible)
+    if match is None or match.group(1) not in ("x", "X"):
+        return False
+    label = match.group(2).casefold()
+    return "🔍" in label or "разобрать" in label
+
+
 def _brief_tags(text: str, items: list[dict[str, object]]) -> list[dict[str, object]]:
     matches: list[dict[str, object]] = []
     current: dict[str, object] | None = None
@@ -77,7 +87,7 @@ def _brief_tags(text: str, items: list[dict[str, object]]) -> list[dict[str, obj
         if current is None:
             continue
         visible = INLINE_CODE_RE.sub("", line)
-        if DEEP_TAG_RE.search(visible):
+        if DEEP_TAG_RE.search(visible) or _checkbox_requests_deep(visible):
             matches.append(current)
     return matches
 

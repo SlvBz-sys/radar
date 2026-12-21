@@ -355,3 +355,77 @@ def test_feedback_module_integrates_with_bootstrap(
     assert schedule is not None
     assert schedule.owner == "module:feedback"
     assert schedule.interval_seconds == 600
+
+
+def test_parse_reactions_from_checkboxes_and_legacy_tags() -> None:
+    items = [
+        BriefItemLog(
+            note_path="2026-12-22.md",
+            section="ai",
+            story_key="key-ai",
+            story_id=10,
+            title="OpenAI releases GPT-5",
+            url="https://example.com/gpt5",
+            source_id="src-a",
+            topic_id="ai-models",
+            contour="ai",
+        ),
+        BriefItemLog(
+            note_path="2026-12-22.md",
+            section="contour",
+            story_key="key-proxmox",
+            story_id=20,
+            title="Proxmox VE 9.0 released",
+            url="https://example.com/proxmox",
+            source_id="src-b",
+            topic_id="proxmox-virtualization",
+            contour="homelab",
+        ),
+        BriefItemLog(
+            note_path="2026-12-22.md",
+            section="weak",
+            story_key="key-k8s",
+            story_id=30,
+            title="Kubernetes networking changes",
+            url="https://example.com/k8s",
+            source_id="src-c",
+            topic_id="kubernetes-cloudnative",
+            contour="devops",
+        ),
+    ]
+    text = """# ☀️ Радар
+
+1. [OpenAI releases GPT-5](<https://example.com/gpt5>) — excerpt
+   - 2 источника · score 73.4
+   - [x] 👍 полезно
+   - [ ] 🔇 шум
+   - [X] 👀 следить
+   - [x] 🔍 разобрать
+
+2. [Proxmox VE 9.0 released](<https://example.com/proxmox>) — excerpt #radar/up
+   - meta
+   - [x] 👍 полезно
+   - [ ] 🔍 разобрать
+
+3. [Kubernetes networking changes](<https://example.com/k8s>) — excerpt
+   - [ ] 👍 полезно
+   - [x] 🔇 шум
+   - [ ] 👀 следить
+
+## 🤔 Обратная связь
+- Отмечайте чекбоксы под пунктом: 👍 полезно · 🔇 шум · 👀 следить
+"""
+    reactions = parse_note_reactions("2026-12-22.md", text, items)
+    pairs = [(r.item_ref, r.tag) for r in reactions]
+    assert ("key-ai", "up") in pairs
+    assert ("key-ai", "follow") in pairs
+    assert ("key-ai", "noise") not in pairs
+    assert ("key-proxmox", "noise") not in pairs
+    assert ("key-proxmox", "up") in pairs
+    assert ("key-k8s", "noise") in pairs
+    assert ("key-k8s", "up") not in pairs
+    # Deep checkbox is ignored by feedback; checked legacy tag + checked box dedupe to one.
+    assert all(r.tag != "deep" for r in reactions)
+    assert sum(1 for r in reactions if r.item_ref == "key-proxmox" and r.tag == "up") == 1
+    assert len(reactions) == 4
+    assert all(r.story_key for r in reactions)
