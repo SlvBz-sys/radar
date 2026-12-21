@@ -1,0 +1,27 @@
+# Minimal SearXNG overrides for Radar. The rest comes from SearXNG defaults.
+use_default_settings: true
+
+general:
+  instance_name: "Radar Search"
+  debug: false
+  enable_metrics: false
+
+server:
+  bind_address: "0.0.0.0"
+  port: 8080
+  limiter: false
+  public_instance: false
+  image_proxy: false
+  method: "GET"
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "auto"
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 12.0

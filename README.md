@@ -200,9 +200,14 @@ write-once `create_note`. Повторный запуск в тот же ден�
   ID на один батч перевода (требование Go для маршрутизации и prompt-cache).
 - Модели: `deepseek-v4.1-flash` (`fast_model`: перевод, планировщик и верификатор `deep`)
   и `deepseek-v4-pro` (`strong_model`: писатель `deep`).
-- Общие методы клиента: `chat()` для JSON/text-вызовов (`fast`/`strong`) и `web_search()`
-  для OpenCode Console Web Search (`POST {console_api_base}/websearch`, $0.01 за поиск,
-  `web_search_price_usd`). Все вызовы пишутся в `mod_ai_calls`.
+- Общие методы клиента: `chat()` для JSON/text-вызовов (`fast`/`strong`) и `web_search()`.
+  Провайдер поиска выбирается в `config/ai.yaml`:
+  - `web_search_provider: searxng` (по умолчанию в конфиге) — внутренний SearXNG
+    (`GET {searxng_base_url}/search?q=...&format=json`, бесплатно, без API-ключа);
+  - `web_search_provider: opencode` — OpenCode Console Web Search
+    (`POST {console_api_base}/websearch`, $0.01 за поиск, `web_search_price_usd`, нужен
+    положительный баланс Console).
+  Все вызовы пишутся в `mod_ai_calls` (`searxng-websearch` / `opencode-websearch`).
 - Бюджет: `monthly_budget_usd` (10) и `daily_budget_usd` (1); при превышении или ошибке
   API перевод пропускается, заметка создаётся на оригинальном языке (fallback).
 - `brief.daily` и `brief.weekly` переводят только отобранные пункты (title/excerpt,
@@ -230,13 +235,17 @@ write-once `create_note`. Повторный запуск в тот же ден�
 `level`, `sources`, `read_minutes`) с секциями, утверждениями (✅/⚠️), открытыми
 вопросами и разделом «Доказательства» (цитаты, ссылки, даты). Статус — `_machine/deep.md`.
 
-Веб-поиск включается только при `config.deep.web_enabled: true` и включённом **OpenCode
-Web Search** в Console → Settings → Workspace (`$0.01` за поиск; для Go-подписки по
-умолчанию выключен). Если поиск недоступен/вернул ошибку, deep продолжает работу по
-архиву без падения.
+Веб-поиск включается при `config.deep.web_enabled: true` (в `config/modules.yaml`
+включён) и работает через провайдер из `config/ai.yaml` — по умолчанию внутренний
+**SearXNG** (`http://searxng:8080`, сервис в `compose.yaml`, наружу порт не публикуется).
+Если поиск недоступен/вернул ошибку, deep продолжает работу по архиву без падения.
+
+SearXNG в Docker: секрет `SEARXNG_SECRET` хранится в `searxng/.env` (права `600`, не в git;
+шаблон — `searxng/.env.example`), настройки — `searxng/settings.yml` (JSON API включён,
+limiter выключен, Valkey/Redis не требуется).
 
 Параметры `config.deep`: `interval_seconds` (60), `timezone`, `inbox_file` (`inbox.md`),
-`default_level`/`brief_level` (`standard`), `web_enabled` (false), `max_web_queries` (3),
+`default_level`/`brief_level` (`standard`), `web_enabled` (true в конфиге), `max_web_queries` (3),
 `max_web_results` (5), `max_archive_items` (20), `request_budget_usd` (0.60),
 `max_evidence_chars` (900), `max_plan_queries` (5), `status_note` (true). Ручной запуск:
 `radar jobs enqueue deep.watch`; повторный запуск готовой заявки безопасен.

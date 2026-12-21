@@ -394,6 +394,122 @@ class AiClient:
         now_dt = self._now(now)
         if not self._config.enabled:
             return WebSearchOutcome(skipped_reason="disabled")
+        if self._config.web_search_provider == "searxng":
+            return await self._web_search_searxng(cleaned, operation=operation, now=now_dt)
+        return await self._web_search_opencode(cleaned, operation=operation, now=now_dt)
+
+    async def _web_search_searxng(
+        self,
+        query: str,
+        *,
+        operation: str,
+        now: datetime,
+    ) -> WebSearchOutcome:
+        model = "searxng-websearch"
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": self._config.user_agent,
+        }
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._config.timeout_seconds,
+                transport=self._transport,
+            ) as client:
+                response = await client.get(
+                    f"{self._config.searxng_base_url.rstrip('/')}/search",
+                    headers=headers,
+                    params={"q": query, "format": "json"},
+                )
+        except httpx.HTTPError as exc:
+            error = f"HTTP error: {exc}"
+            with contextlib.suppress(sqlite3.Error):
+                self._record_call(
+                    operation=operation,
+                    model=model,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    cost_usd=0.0,
+                    ok=False,
+                    error=error,
+                    now=now,
+                )
+            return WebSearchOutcome(error=error)
+        if response.status_code != 200:
+            error = f"HTTP {response.status_code}: {response.text[:300]}"
+            with contextlib.suppress(sqlite3.Error):
+                self._record_call(
+                    operation=operation,
+                    model=model,
+                    prompt_tokens=0,
+                    completion_tokens=0,
+                    cost_usd=0.0,
+                    ok=False,
+                    error=error,
+                    now=now,
+                )
+            return WebSearchOutcome(error=error)
+        try:
+            parsed: object = response.json()
+        except ValueError as exc:
+            return WebSearchOutcome(error=f"invalid JSON response: {exc}")
+        raw_results = parsed.get("results") if isinstance(parsed, dict) else None
+        if not isinstance(raw_results, list):
+            return WebSearchOutcome(error="invalid SearXNG response: missing results list")
+        with contextlib.suppress(sqlite3.Error):
+            self._record_call(
+                operation=operation,
+                model=model,
+                prompt_tokens=0,
+                completion_tokens=0,
+                cost_usd=0.0,
+                ok=True,
+                error=None,
+                now=now,
+            )
+        results: list[WebResult] = []
+        for item in raw_results:
+            if not isinstance(item, dict):
+                continue
+            url = item.get("url")
+            if not isinstance(url, str) or not url.strip():
+                continue
+            title = item.get("title")
+            content = item.get("content")
+            published_at: datetime | None = None
+            raw_date = item.get("publishedDate")
+            if isinstance(raw_date, str) and raw_date.strip():
+                text = raw_date.strip()
+                if text.endswith("Z"):
+                    text = text[:-1] + "+00:00"
+                try:
+                    parsed_date = datetime.fromisoformat(text)
+                except ValueError:
+                    parsed_date = None
+                if parsed_date is not None:
+                    published_at = (
+                        parsed_date
+                        if parsed_date.tzinfo is not None
+                        else parsed_date.replace(tzinfo=UTC)
+                    )
+            results.append(
+                WebResult(
+                    url=url.strip(),
+                    title=str(title).strip() if isinstance(title, str) and title.strip() else None,
+                    content=str(content) if isinstance(content, str) else "",
+                    published_at=published_at,
+                )
+            )
+        return WebSearchOutcome(results=tuple(results), cost_usd=0.0)
+
+    async def _web_search_opencode(
+        self,
+        query: str,
+        *,
+        operation: str,
+        now: datetime,
+    ) -> WebSearchOutcome:
+        cleaned = query
+        now_dt = now
         api_key = self._config.api_key()
         if not api_key:
             return WebSearchOutcome(skipped_reason="no_api_key")

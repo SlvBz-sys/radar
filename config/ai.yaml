@@ -5,6 +5,9 @@ version: 1
 enabled: true
 base_url: https://opencode.ai/inference/go/openai/v1
 console_api_base: https://opencode.ai/console/api
+# Web search: "searxng" (free, internal container) or "opencode" (Console, $0.01/search).
+web_search_provider: searxng
+searxng_base_url: http://searxng:8080
 api_key_env: OPENCODE_API_KEY
 fast_model: deepseek-v4.1-flash
 strong_model: deepseek-v4-pro

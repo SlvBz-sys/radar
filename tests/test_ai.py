@@ -45,6 +45,8 @@ def test_ai_config_defaults_validation_and_loading(
     assert cfg.monthly_budget_usd == 10.0
     assert cfg.daily_budget_usd == 1.0
     assert cfg.max_output_tokens == 8000
+    assert cfg.web_search_provider == "opencode"
+    assert cfg.searxng_base_url == "http://searxng:8080"
     assert cfg.model_for("fast") == "deepseek-v4.1-flash"
     assert cfg.model_for("strong") == "deepseek-v4-pro"
     assert cfg.prices_for("fast") == (0.30, 1.20)
@@ -65,6 +67,8 @@ def test_ai_config_defaults_validation_and_loading(
         {"daily_budget_usd": -1},
         {"max_output_tokens": 10},
         {"timeout_seconds": 0},
+        {"web_search_provider": "bing"},
+        {"searxng_base_url": "ftp://searxng:8080"},
     ):
         with pytest.raises(ValidationError):
             AiConfig.model_validate(bad)
@@ -419,3 +423,105 @@ async def test_ai_client_web_search_results_errors_and_budget(
     budget = await limited.web_search("another query", now=T0)
     assert budget.skipped_reason == "budget_exceeded"
     assert budget.results == ()
+
+
+async def test_ai_client_searxng_web_search_without_api_key(
+    ai_db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    calls: list[tuple[str, dict[str, str], dict[str, str]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((str(request.url), dict(request.url.params), dict(request.headers)))
+        return httpx.Response(
+            200,
+            json={
+                "query": "Proxmox VE 9.3",
+                "results": [
+                    {
+                        "url": "https://forum.proxmox.com/threads/9-3",
+                        "title": "Proxmox VE 9.3 released",
+                        "content": "Release notes and known issues.",
+                        "publishedDate": "2026-12-20T12:30:00Z",
+                    },
+                    {
+                        "url": "https://example.com/no-title",
+                        "content": "No title and bad date",
+                        "publishedDate": "not-a-date",
+                    },
+                    {"url": "   ", "title": "skip"},
+                    "not-a-dict",
+                ],
+            },
+        )
+
+    config = AiConfig(
+        base_url="https://ai.test",
+        web_search_provider="searxng",
+        searxng_base_url="http://searxng:8080/",
+        daily_budget_usd=0.000001,
+    )
+    client = AiClient(config, ai_db, module="deepmod", transport=httpx.MockTransport(handler))
+    assert client.is_configured is False
+    outcome = await client.web_search("Proxmox VE 9.3", operation="deep_web", now=T0)
+    assert outcome.error is None
+    assert outcome.cost_usd == 0.0
+    assert len(calls) == 1
+    url, params, headers = calls[0]
+    assert url.startswith("http://searxng:8080/search?")
+    assert params["q"] == "Proxmox VE 9.3"
+    assert params["format"] == "json"
+    assert headers["user-agent"] == "Radar/0.1.0"
+    assert len(outcome.results) == 2
+    first = outcome.results[0]
+    assert first.url == "https://forum.proxmox.com/threads/9-3"
+    assert first.title == "Proxmox VE 9.3 released"
+    assert first.content == "Release notes and known issues."
+    assert first.published_at is not None and first.published_at.tzinfo is not None
+    second = outcome.results[1]
+    assert second.title is None
+    assert second.published_at is None
+    with ai_db.read() as conn:
+        row = conn.execute(
+            "SELECT * FROM mod_ai_calls WHERE model = 'searxng-websearch'"
+        ).fetchone()
+    assert row is not None
+    assert row["ok"] == 1
+    assert row["cost_usd"] == 0.0
+    assert row["operation"] == "deep_web"
+
+    # HTTP errors and malformed payloads degrade to an error outcome and are logged.
+    def error_handler(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(503, text="engine overloaded")
+
+    failing = AiClient(
+        config, ai_db, module="deepmod", transport=httpx.MockTransport(error_handler)
+    )
+    failed = await failing.web_search("query", now=T0)
+    assert failed.results == ()
+    assert failed.error is not None and "HTTP 503" in failed.error
+    with ai_db.read() as conn:
+        bad_row = conn.execute(
+            "SELECT * FROM mod_ai_calls WHERE model = 'searxng-websearch' AND ok = 0"
+        ).fetchone()
+    assert bad_row is not None and "HTTP 503" in str(bad_row["error"])
+
+    def invalid_json(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(200, text="<html>not json</html>")
+
+    invalid = AiClient(config, ai_db, module="deepmod", transport=httpx.MockTransport(invalid_json))
+    invalid_outcome = await invalid.web_search("query", now=T0)
+    assert invalid_outcome.error is not None and "invalid JSON" in invalid_outcome.error
+
+    def no_results(request: httpx.Request) -> httpx.Response:
+        del request
+        return httpx.Response(200, json={"query": "q"})
+
+    missing = AiClient(config, ai_db, module="deepmod", transport=httpx.MockTransport(no_results))
+    missing_outcome = await missing.web_search("query", now=T0)
+    assert missing_outcome.error is not None and "missing results list" in missing_outcome.error
+
+    invalid_query = await client.web_search("x" * 501, now=T0)
+    assert invalid_query.error is not None and "500" in invalid_query.error

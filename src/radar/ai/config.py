@@ -31,6 +31,8 @@ class AiConfig(BaseModel):
     user_agent: str = Field(default="Radar/0.1.0", min_length=1)
     session_header: str | None = "x-opencode-session"
     console_api_base: str = "https://opencode.ai/console/api"
+    web_search_provider: Literal["opencode", "searxng"] = "opencode"
+    searxng_base_url: str = "http://searxng:8080"
     web_search_price_usd: float = Field(default=0.01, ge=0)
     fast_input_price_per_million: float = Field(default=0.30, ge=0)
     fast_output_price_per_million: float = Field(default=1.20, ge=0)
@@ -41,7 +43,7 @@ class AiConfig(BaseModel):
     timeout_seconds: float = Field(default=60.0, ge=1, le=300)
     max_output_tokens: int = Field(default=8000, ge=64, le=32000)
 
-    @field_validator("base_url", "console_api_base")
+    @field_validator("base_url", "console_api_base", "searxng_base_url")
     @classmethod
     def _validate_base_url(cls, value: str) -> str:
         normalized = value.strip().rstrip("/")
