@@ -1,5 +1,17 @@
 # Модули Radar. Добавляйте имена пакетов radar.modules.<name> в enabled,
 # а их настройки — в config.<name>. Подробности: README.md, раздел «Модули».
 version: 1
-enabled: []
-config: {}
+enabled:
+  - processing
+config:
+  processing:
+    interval_seconds: 900
+    timezone: Europe/Moscow
+    batch_size: 200
+    story_window_hours: 72
+    duplicate_threshold: 0.70
+    story_threshold: 0.40
+    max_text_chars: 20000
+    trend_baseline_days: 7
+    score_half_life_hours: 24
+    status_note: true

@@ -59,3 +59,4 @@ Core состоит из пяти подсистем: **сбор, хранени
 - `migrations/core/0001_core_init.sql` — схема БД.
 - `src/radar/core/contracts.py` — публичные контракты для модулей (`Module`, `HandlerSpec`, `ScheduleSpec`, `JobContext`, ошибки).
 - `src/radar/bootstrap.py` — загрузчик модулей из `config/modules.yaml`; `src/radar/modules/` — пакеты модулей.
+- `src/radar/modules/processing/` — M7: детерминированная обработка (`trafilatura`, словари `taxonomy.yaml`/`stopwords.yaml`, миграция `mod_processing_*`, шаблон `_machine/processing.md`).

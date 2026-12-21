@@ -9,11 +9,13 @@
 
 ## Статус
 
-Реализованы **M1–M6**: каркас и миграции, asyncio-очередь и планировщик, сбор RSS/GitHub,
-formatter с write-once заметками, обслуживание (бэкапы, `integrity_check`, статус-заметка,
-очистка журнала), Docker-упаковка и **каркас модулей** (`Module`, загрузчик, миграции,
-шаблоны и расписания модулей). Бизнес-модули (`processing`, `brief`, `stack`, `deep`,
-`samari`) подключаются отдельно через `config/modules.yaml`.
+Реализованы **Core (M1–M6)** и модуль **`processing` (M7)**: каркас и миграции,
+asyncio-очередь и планировщик, сбор RSS/GitHub, formatter с write-once заметками,
+обслуживание (бэкапы, `integrity_check`, статус-заметка, очистка журнала), Docker-упаковка,
+каркас модулей (миграции, обработчики, шаблоны и расписания модулей) и детерминированная
+обработка сырья: очистка, дубли, сюжеты, темы, сущности, версии и тренды. Следующие
+бизнес-модули (`brief`, `stack`, `deep`, `samari`) подключаются отдельно через
+`config/modules.yaml`.
 
 ## Быстрый старт
 
@@ -82,6 +84,7 @@ radar serve        # воркер выполнит задачу; heartbeat об�
 | `core.sync_sources` | каждые 60 секунд (настраивается `RADAR_SOURCES_SYNC_SECONDS`) | читает `Radar/_sources.md`, валидирует YAML и применяет изменения источников; пишет `_machine/sources.md` |
 | `core.status_note` | каждые 15 минут | перезаписывает `_machine/_status.md` в vault: БД, очередь, источники, расписания, бэкапы, integrity |
 | `core.prune_jobs` | ежедневно 04:30 | удаляет `done`-задачи старше `RADAR_JOB_RETENTION_DAYS` (90); `dead`/`cancelled` — вручную `radar jobs purge` |
+| `processing.update` (модуль) | каждые 15 минут (`interval_seconds`) | извлекает новые/изменённые `raw_items`, пересобирает активные сюжеты, метрики тем и `_machine/processing.md`; группа `cpu` |
 
 Ручной запуск: `radar backup`, `radar jobs enqueue core.status_note` или
 `radar jobs enqueue core.sync_sources` (при работающем `serve`).
@@ -125,6 +128,31 @@ sources:
 Подключение — только через `config/modules.yaml`: имя в `enabled` и секция `config.<name>`
 (валидируется самим модулем). При выключении модуля его расписания отключаются, а
 queued-задачи с незарегистрированным типом переводятся в `cancelled` при старте `serve`.
+
+### `processing` — детерминированная обработка
+
+Модуль читает `raw_items` и `sources`, не делает сетевых запросов и не использует ИИ.
+После каждого запуска:
+
+- очищает HTML/текст (`trafilatura` + fallback), канонизирует URL, считает хэши, язык,
+  токены и шинглы;
+- проставляет темы/контуры по `taxonomy.yaml`, сущности-продукты и версии, флаг патчей;
+- пересобирает активные сюжеты за `story_window_hours` (по умолчанию 72 ч): точные дубли
+  по URL/заголовку/контенту и почти дубли по Jaccard + TF-IDF-центроидам;
+- считает score сюжетов с прозрачным breakdown и тренды тем (`mentions_24h`, `zscore`,
+  `velocity`, `acceleration`, `trend_score`, дневная история);
+- обновляет машинную заметку `Radar/_machine/processing.md`.
+
+Обработка инкрементальная: записи с изменившимся `raw_items.revision` переобрабатываются.
+Полный пересчёт: `radar jobs enqueue processing.update --payload '{"mode":"full"}'`.
+Таблицы модуля — `mod_processing_*`; для других модулей опубликованы SQL-вьюхи
+`processing_stories_v1`, `processing_story_items_v1`, `processing_topics_v1`,
+`processing_topic_daily_v1`.
+
+Параметры `config.processing`: `interval_seconds` (900), `timezone`, `batch_size` (200),
+`story_window_hours` (72), `duplicate_threshold` (0.70), `story_threshold` (0.40),
+`max_text_chars` (20000), `trend_baseline_days` (7), `score_half_life_hours` (24),
+`status_note` (true).
 
 ## Docker и VM
 
@@ -174,6 +202,7 @@ scripts/check.sh        ruff + mypy strict + pytest
 src/radar/app.py        composition root и CLI entry point
 src/radar/bootstrap.py  загрузчик включённых модулей из config/modules.yaml
 src/radar/modules/      пакеты бизнес-модулей: build(config) -> Module
+src/radar/modules/processing/  M7: extraction, taxonomy, clustering, scoring, status note
 src/radar/core/         код core: contracts, collect, repositories, jobs, scheduler, runtime
   cli.py                команды CLI
   doctor.py             health/doctor проверки

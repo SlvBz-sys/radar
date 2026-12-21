@@ -15,6 +15,7 @@ dependencies = [
     "Jinja2>=3.1",
     "pydantic-settings>=2.6",
     "PyYAML>=6.0",
+    "trafilatura>=2.0,<3",
     "typer>=0.15",
 ]
 
@@ -50,7 +51,7 @@ mypy_path = "src"
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-module = ["feedparser", "feedparser.*"]
+module = ["feedparser", "feedparser.*", "trafilatura", "trafilatura.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

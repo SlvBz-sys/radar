@@ -1,0 +1,34 @@
+# Processing
+
+Updated at {{ generated_at | utc }}.
+This machine file is rewritten automatically by the processing module.
+
+- processed in this run: {{ processed_documents }}
+- active window: {{ window_hours }} h
+- thresholds: story={{ story_threshold }}, duplicate={{ dup_threshold }}
+
+## Summary
+- documents total: {{ summary.total_documents }}
+- documents in active window: {{ summary.active_documents }}
+- active stories: {{ summary.active_stories }}
+- duplicate story items: {{ summary.duplicate_items }}
+- topics tracked: {{ summary.topics_tracked }}
+- pending documents: {{ summary.pending_documents }}
+
+## Top stories
+{% if summary.stories %}
+{% for story in summary.stories %}- **{{ story.title }}** — score {{ '%.1f' | format(story.score) }} (items={{ story.item_count }}, sources={{ story.source_count }}, duplicates={{ story.duplicate_count }}){% if story.primary_topic_id %} · `{{ story.primary_topic_id }}`{% endif %}
+
+{% endfor %}
+{% else %}
+- none
+{% endif %}
+
+## Top topics
+{% if summary.topics %}
+{% for topic in summary.topics %}- **{{ topic.label }}** (`{{ topic.contour }}`) — 24h={{ topic.mentions_24h }}, z={{ '%.2f' | format(topic.zscore) }}, accel={{ '%.2f' | format(topic.acceleration) }}, trend={{ '%.1f' | format(topic.trend_score) }}
+
+{% endfor %}
+{% else %}
+- none
+{% endif %}

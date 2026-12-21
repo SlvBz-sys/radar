@@ -79,3 +79,12 @@ def test_core_templates_are_present_in_repo() -> None:
     assert (templates / "formatter_machine.md.j2").is_file()
     assert (templates / "status_note.md.j2").is_file()
     assert (templates / "sources_note.md.j2").is_file()
+
+
+def test_processing_module_assets_are_present_in_repo() -> None:
+    module = REPO_ROOT / "src" / "radar" / "modules" / "processing"
+    assert (module / "__init__.py").is_file()
+    assert (module / "migrations" / "0001_processing_init.sql").is_file()
+    assert (module / "templates" / "status.md.j2").is_file()
+    assert (module / "taxonomy.yaml").is_file()
+    assert (module / "stopwords.yaml").is_file()

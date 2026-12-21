@@ -1,0 +1,723 @@
+version: 1
+
+contours:
+  ai:
+    label: "AI и технологии"
+  homelab:
+    label: "Homelab / Linux"
+  devops:
+    label: "Linux / DevOps"
+  windows-corp:
+    label: "Windows / корпоративный"
+  patches:
+    label: "Патчи"
+
+topics:
+  - id: ai-models
+    label: "Модели и релизы AI"
+    contour: ai
+    keywords:
+      - llm
+      - language model
+      - model
+      - models
+      - gpt
+      - chatgpt
+      - claude
+      - gemini
+      - llama
+      - qwen
+      - mistral
+      - deepseek
+      - openai
+      - anthropic
+      - weights
+      - context window
+      - quantization
+      - benchmark
+    source_tags: [models]
+
+  - id: ai-research
+    label: "Исследования и методы AI"
+    contour: ai
+    keywords:
+      - research
+      - paper
+      - arxiv
+      - reasoning
+      - training
+      - dataset
+      - fine-tuning
+      - finetuning
+      - ai agent
+      - ai agents
+      - rag
+      - retrieval
+      - evaluation
+      - eval
+      - transformer
+      - diffusion
+      - multimodal
+      - reinforcement learning
+      - alignment
+    source_tags: [research]
+
+  - id: ai-infra
+    label: "Локальный AI и инфраструктура"
+    contour: ai
+    keywords:
+      - gpu
+      - cuda
+      - rocm
+      - vllm
+      - llama cpp
+      - llama.cpp
+      - ollama
+      - local llm
+      - local-llm
+      - self-hosted ai
+      - self hosted ai
+      - inference server
+      - inference
+      - embedding
+      - embeddings
+      - vector database
+      - gpu passthrough
+      - vram
+    source_tags: [local-llm]
+
+  - id: ai-tools
+    label: "AI-инструменты и API"
+    contour: ai
+    keywords:
+      - copilot
+      - coding agent
+      - codex
+      - claude code
+      - mcp
+      - tool use
+      - function calling
+      - api pricing
+      - token pricing
+      - ai sdk
+      - prompt
+      - workflow
+      - ide
+      - cli
+    source_tags: []
+
+  - id: proxmox-virtualization
+    label: "Proxmox и виртуализация"
+    contour: homelab
+    keywords:
+      - proxmox
+      - proxmox ve
+      - proxmox backup server
+      - pve
+      - pbs
+      - lxc
+      - kvm
+      - qemu
+      - virtual machine
+      - virtual machines
+      - hypervisor
+      - lvm
+      - cluster
+      - migration
+      - snapshot
+      - snapshots
+    source_tags: [proxmox]
+
+  - id: homelab-hardware
+    label: "Homelab, серверы и железо"
+    contour: homelab
+    keywords:
+      - homelab
+      - home lab
+      - server
+      - servers
+      - nas
+      - truenas
+      - raspberry pi
+      - mini pc
+      - n100
+      - gpu passthrough
+      - rack
+      - psu
+      - ecc
+      - sbc
+      - self-hosting
+      - selfhosted
+      - hardware
+      - fan
+      - cooling
+    source_tags: [homelab, hardware]
+
+  - id: selfhosted-containers
+    label: "Docker и self-hosted сервисы"
+    contour: homelab
+    keywords:
+      - docker
+      - docker compose
+      - docker-compose
+      - container
+      - containers
+      - podman
+      - portainer
+      - traefik
+      - nginx
+      - home assistant
+      - nextcloud
+      - immich
+      - jellyfin
+      - self-hosted
+      - selfhosted
+      - compose
+    source_tags: [containers]
+
+  - id: linux-kernel
+    label: "Linux, ядро и дистрибутивы"
+    contour: devops
+    keywords:
+      - linux
+      - kernel
+      - distro
+      - distribution
+      - debian
+      - ubuntu
+      - arch linux
+      - fedora
+      - nixos
+      - systemd
+      - btrfs
+      - zfs
+      - mesa
+      - wayland
+      - grub
+      - initramfs
+      - filesystem
+      - driver
+    source_tags: [kernel]
+
+  - id: kubernetes-cloudnative
+    label: "Kubernetes и cloud-native"
+    contour: devops
+    keywords:
+      - kubernetes
+      - k8s
+      - helm
+      - argocd
+      - argo cd
+      - cncf
+      - container runtime
+      - containerd
+      - service mesh
+      - envoy
+      - istio
+      - cluster api
+      - operator
+      - ingress
+    source_tags: [kubernetes, cloudnative]
+
+  - id: cicd-iac
+    label: "CI/CD и Infrastructure as Code"
+    contour: devops
+    keywords:
+      - ci/cd
+      - ci cd
+      - continuous integration
+      - continuous delivery
+      - github actions
+      - gitlab ci
+      - pipeline
+      - pipelines
+      - terraform
+      - ansible
+      - packer
+      - pulumi
+      - infrastructure as code
+      - deployment
+      - deployments
+      - runner
+    source_tags: [ci, iac]
+
+  - id: cloud-sre
+    label: "Облака, сети и SRE"
+    contour: devops
+    keywords:
+      - sre
+      - incident
+      - outage
+      - postmortem
+      - observability
+      - latency
+      - load balancer
+      - dns
+      - cloudflare
+      - networking
+      - network
+      - cloud
+      - aws
+      - gcp
+      - reliability
+      - monitoring
+    source_tags: [sre, network]
+
+  - id: dev-tools
+    label: "Инструменты разработки"
+    contour: devops
+    keywords:
+      - git
+      - github
+      - gitlab
+      - cli
+      - api
+      - database
+      - postgres
+      - postgresql
+      - sqlite
+      - redis
+      - python
+      - rust
+      - javascript
+      - typescript
+      - framework
+      - library
+      - sdk
+      - release
+      - releases
+    source_tags: []
+
+  - id: windows-server
+    label: "Windows Server и инфраструктура"
+    contour: windows-corp
+    keywords:
+      - windows server
+      - windows 11
+      - windows 10
+      - windows
+      - hyper-v
+      - failover cluster
+      - storage spaces
+      - rdp
+      - winrm
+      - active directory
+      - group policy
+      - gpo
+      - dhcp
+      - wsus
+      - windows update
+      - registry
+      - server 2025
+      - server 2022
+    source_tags: [windows, sysadmin]
+
+  - id: microsoft-365
+    label: "Microsoft 365 и корпоративные сервисы"
+    contour: windows-corp
+    keywords:
+      - microsoft 365
+      - m365
+      - office 365
+      - exchange
+      - exchange online
+      - outlook
+      - teams
+      - sharepoint
+      - onedrive
+      - entra
+      - entra id
+      - intune
+      - copilot
+      - purview
+      - defender
+      - office
+    source_tags: [m365]
+
+  - id: azure-cloud
+    label: "Azure и корпоративное облако"
+    contour: windows-corp
+    keywords:
+      - azure
+      - azure arc
+      - azure virtual desktop
+      - avd
+      - aks
+      - azure functions
+      - bicep
+      - arm template
+      - logic apps
+      - service bus
+      - entra id
+      - azure ad
+    source_tags: [azure]
+
+  - id: powershell-automation
+    label: "PowerShell и автоматизация"
+    contour: windows-corp
+    keywords:
+      - powershell
+      - pwsh
+      - script
+      - scripting
+      - automation
+      - scheduled task
+      - task scheduler
+      - winget
+      - chocolatey
+      - intune remediation
+      - module
+      - cmdlet
+    source_tags: [powershell]
+
+  - id: patches
+    label: "Патчи и безопасность"
+    contour: patches
+    keywords:
+      - security
+      - vulnerability
+      - vulnerabilities
+      - cve
+      - advisory
+      - patch
+      - patches
+      - bulletin
+      - security notice
+      - security update
+      - security updates
+      - usn
+      - dsa
+      - rlsa
+      - erratum
+      - fixed in
+    source_tags: [patches]
+
+  - id: lifecycle-eol
+    label: "EOL и ломающие изменения"
+    contour: patches
+    keywords:
+      - eol
+      - end of life
+      - end-of-life
+      - deprecation
+      - deprecated
+      - breaking change
+      - breaking changes
+      - migration
+      - support ends
+      - lifecycle
+      - end of support
+    source_tags: []
+
+products:
+  - key: proxmox
+    name: Proxmox VE
+    kind: platform
+    aliases: [proxmox, proxmox ve, proxmox backup server, pve]
+    source_ids: [proxmox-forum]
+
+  - key: docker
+    name: Docker
+    kind: platform
+    aliases: [docker, docker engine]
+    source_ids: [docker-blog]
+
+  - key: docker-compose
+    name: Docker Compose
+    kind: tool
+    aliases: [docker compose, docker-compose]
+    source_ids: []
+
+  - key: kubernetes
+    name: Kubernetes
+    kind: platform
+    aliases: [kubernetes, k8s]
+    source_ids: [kubernetes-blog]
+
+  - key: linux
+    name: Linux
+    kind: os
+    aliases: [linux, linux kernel]
+    source_ids: []
+
+  - key: debian
+    name: Debian
+    kind: os
+    aliases: [debian]
+    source_ids: [debian-news]
+
+  - key: ubuntu
+    name: Ubuntu
+    kind: os
+    aliases: [ubuntu]
+    source_ids: [ubuntu-security]
+
+  - key: arch-linux
+    name: Arch Linux
+    kind: os
+    aliases: [arch linux, archlinux]
+    source_ids: [arch-news]
+
+  - key: fedora
+    name: Fedora
+    kind: os
+    aliases: [fedora]
+    source_ids: []
+
+  - key: nixos
+    name: NixOS
+    kind: os
+    aliases: [nixos]
+    source_ids: []
+
+  - key: zfs
+    name: ZFS
+    kind: technology
+    aliases: [zfs, openzfs]
+    source_ids: []
+
+  - key: truenas
+    name: TrueNAS
+    kind: platform
+    aliases: [truenas]
+    source_ids: []
+
+  - key: tailscale
+    name: Tailscale
+    kind: tool
+    aliases: [tailscale]
+    source_ids: []
+
+  - key: ceph
+    name: Ceph
+    kind: platform
+    aliases: [ceph]
+    source_ids: []
+
+  - key: ansible
+    name: Ansible
+    kind: tool
+    aliases: [ansible]
+    source_ids: []
+
+  - key: terraform
+    name: Terraform
+    kind: tool
+    aliases: [terraform]
+    source_ids: []
+
+  - key: git
+    name: Git
+    kind: tool
+    aliases: [git]
+    source_ids: []
+
+  - key: github
+    name: GitHub
+    kind: platform
+    aliases: [github]
+    source_ids: []
+
+  - key: gitlab
+    name: GitLab
+    kind: platform
+    aliases: [gitlab]
+    source_ids: [gitlab-blog]
+
+  - key: cloudflare
+    name: Cloudflare
+    kind: platform
+    aliases: [cloudflare]
+    source_ids: [cloudflare-blog]
+
+  - key: windows
+    name: Windows
+    kind: os
+    aliases: [windows, windows server, windows 11, windows 10]
+    source_ids: [windows-commandline]
+
+  - key: active-directory
+    name: Active Directory
+    kind: platform
+    aliases: [active directory, active directory domain services]
+    source_ids: []
+
+  - key: group-policy
+    name: Group Policy
+    kind: technology
+    aliases: [group policy, gpo]
+    source_ids: []
+
+  - key: entra-id
+    name: Microsoft Entra ID
+    kind: platform
+    aliases: [entra id, microsoft entra, azure ad]
+    source_ids: []
+
+  - key: intune
+    name: Microsoft Intune
+    kind: platform
+    aliases: [intune, microsoft intune, endpoint manager]
+    source_ids: []
+
+  - key: exchange
+    name: Microsoft Exchange
+    kind: platform
+    aliases: [exchange, exchange server, exchange online]
+    source_ids: []
+
+  - key: microsoft-365
+    name: Microsoft 365
+    kind: platform
+    aliases: [microsoft 365, m365, office 365]
+    source_ids: [m365-roadmap, m365-copilot-blog]
+
+  - key: sharepoint
+    name: SharePoint
+    kind: platform
+    aliases: [sharepoint]
+    source_ids: []
+
+  - key: teams
+    name: Microsoft Teams
+    kind: platform
+    aliases: [teams, microsoft teams]
+    source_ids: []
+
+  - key: onedrive
+    name: OneDrive
+    kind: platform
+    aliases: [onedrive]
+    source_ids: []
+
+  - key: copilot
+    name: Microsoft Copilot
+    kind: platform
+    aliases: [copilot, microsoft copilot, github copilot]
+    source_ids: []
+
+  - key: azure
+    name: Microsoft Azure
+    kind: platform
+    aliases: [azure, microsoft azure]
+    source_ids: [azure-blog, azure-updates]
+
+  - key: powershell
+    name: PowerShell
+    kind: tool
+    aliases: [powershell, pwsh]
+    source_ids: [powershell-team]
+
+  - key: ollama
+    name: Ollama
+    kind: tool
+    aliases: [ollama]
+    source_ids: [github-ollama]
+
+  - key: llama-cpp
+    name: llama.cpp
+    kind: tool
+    aliases: [llama.cpp, llama cpp]
+    source_ids: []
+
+  - key: openai
+    name: OpenAI
+    kind: vendor
+    aliases: [openai]
+    source_ids: [openai-news]
+
+  - key: deepmind
+    name: Google DeepMind
+    kind: vendor
+    aliases: [deepmind, google deepmind]
+    source_ids: [deepmind-blog]
+
+  - key: huggingface
+    name: Hugging Face
+    kind: platform
+    aliases: [hugging face, huggingface]
+    source_ids: [huggingface-blog]
+
+  - key: deepseek
+    name: DeepSeek
+    kind: vendor
+    aliases: [deepseek]
+    source_ids: []
+
+  - key: claude
+    name: Claude
+    kind: product
+    aliases: [claude, anthropic]
+    source_ids: []
+
+  - key: gemini
+    name: Gemini
+    kind: product
+    aliases: [gemini, google gemini]
+    source_ids: []
+
+  - key: cuda
+    name: CUDA
+    kind: technology
+    aliases: [cuda]
+    source_ids: []
+
+  - key: pytorch
+    name: PyTorch
+    kind: tool
+    aliases: [pytorch]
+    source_ids: []
+
+  - key: vllm
+    name: vLLM
+    kind: tool
+    aliases: [vllm]
+    source_ids: []
+
+  - key: postgres
+    name: PostgreSQL
+    kind: platform
+    aliases: [postgres, postgresql]
+    source_ids: []
+
+  - key: sqlite
+    name: SQLite
+    kind: platform
+    aliases: [sqlite]
+    source_ids: []
+
+  - key: nginx
+    name: nginx
+    kind: tool
+    aliases: [nginx]
+    source_ids: []
+
+  - key: traefik
+    name: Traefik
+    kind: tool
+    aliases: [traefik]
+    source_ids: []
+
+  - key: home-assistant
+    name: Home Assistant
+    kind: platform
+    aliases: [home assistant, homeassistant]
+    source_ids: []
+
+  - key: prometheus
+    name: Prometheus
+    kind: tool
+    aliases: [prometheus]
+    source_ids: []
+
+  - key: grafana
+    name: Grafana
+    kind: tool
+    aliases: [grafana]
+    source_ids: []
+
+  - key: python
+    name: Python
+    kind: language
+    aliases: [python]
+    source_ids: []
