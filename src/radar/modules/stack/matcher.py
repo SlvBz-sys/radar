@@ -56,6 +56,7 @@ REGRESSION_TERMS = tuple(
         "fails",
         "failing",
         "failure",
+        "failures",
         "not working",
         "workaround",
         "known issue",
@@ -91,7 +92,7 @@ EOL_TERMS = tuple(
         "ends support",
     )
 )
-RELEASE_TERMS = tuple(
+RELEASE_SIGNAL_TERMS = tuple(
     phrase_tokens(term)
     for term in (
         "release",
@@ -101,16 +102,21 @@ RELEASE_TERMS = tuple(
         "available",
         "now available",
         "new version",
-        "version",
-        "upgrade",
-        "update",
-        "updated",
-        "updates",
         "launch",
         "launched",
         "introducing",
         "general availability",
         "ga",
+    )
+)
+RELEASE_TERMS = RELEASE_SIGNAL_TERMS + tuple(
+    phrase_tokens(term)
+    for term in (
+        "version",
+        "upgrade",
+        "update",
+        "updated",
+        "updates",
     )
 )
 PRICING_TERMS = tuple(
@@ -212,12 +218,18 @@ def _classify_candidate(
     *,
     tokens: tuple[str, ...],
     ngrams: dict[int, set[tuple[str, ...]]],
+    title_tokens: tuple[str, ...],
+    title_ngrams: dict[int, set[tuple[str, ...]]],
     candidate_version: str | None,
     now: datetime,
 ) -> StackAlert | None:
+    del tokens, ngrams, now
     item = matcher.item
     title = _title(candidate)
-    is_patch = "patches" in candidate.tags or contains_phrases(tokens, PATCH_TERMS, ngrams)
+    source_hint = candidate.source_id in matcher.source_ids
+    product_in_title = source_hint or contains_phrases(title_tokens, matcher.phrases, title_ngrams)
+    patch_in_title = contains_phrases(title_tokens, PATCH_TERMS, title_ngrams)
+    is_patch = "patches" in candidate.tags or (patch_in_title and product_in_title)
     kind: str | None = None
     severity = "plan"
     reason = ""
@@ -225,27 +237,29 @@ def _classify_candidate(
         kind = "patch"
         severity = "act"
         reason = "обновление безопасности / патч"
-    elif "eol" in item.track and contains_phrases(tokens, EOL_TERMS, ngrams):
+    elif "eol" in item.track and contains_phrases(title_tokens, EOL_TERMS, title_ngrams):
         kind = "eol"
         severity = "act"
         reason = "сообщение об окончании поддержки (EOL)"
-    elif "regressions" in item.track and contains_phrases(tokens, REGRESSION_TERMS, ngrams):
+    elif "regressions" in item.track and contains_phrases(
+        title_tokens, REGRESSION_TERMS, title_ngrams
+    ):
         kind = "regression"
         severity = "act"
         reason = "возможная регрессия или известная проблема"
     elif ("deprecations" in item.track or "breaking" in item.track) and contains_phrases(
-        tokens, DEPRECATION_TERMS, ngrams
+        title_tokens, DEPRECATION_TERMS, title_ngrams
     ):
         kind = "deprecation"
         severity = "act"
         reason = "ломающее изменение или deprecation"
-    elif "pricing" in item.track and contains_phrases(tokens, PRICING_TERMS, ngrams):
+    elif "pricing" in item.track and contains_phrases(title_tokens, PRICING_TERMS, title_ngrams):
         kind = "release"
         severity = "plan"
         reason = "изменение цен или лимитов API"
     elif "releases" in item.track:
         release_signal = candidate.adapter == "github_releases" or contains_phrases(
-            tokens, RELEASE_TERMS, ngrams
+            title_tokens, RELEASE_SIGNAL_TERMS, title_ngrams
         )
         if not release_signal:
             return None
@@ -318,6 +332,8 @@ def build_stack_alerts(
     for candidate in raw_items:
         tokens = tokenize(f"{candidate.title}\n{candidate.summary}")
         ngrams = ngram_sets(tokens, max_phrase_len)
+        title_tokens = tokenize(candidate.title)
+        title_ngrams = ngram_sets(title_tokens, max_phrase_len)
         candidate_version = _extract_candidate_version(candidate)
         for matcher in matchers:
             if not _matches_candidate(matcher, candidate, tokens, ngrams):
@@ -327,6 +343,8 @@ def build_stack_alerts(
                 candidate,
                 tokens=tokens,
                 ngrams=ngrams,
+                title_tokens=title_tokens,
+                title_ngrams=title_ngrams,
                 candidate_version=candidate_version,
                 now=now,
             )

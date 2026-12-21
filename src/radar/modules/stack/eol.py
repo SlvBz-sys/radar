@@ -121,11 +121,11 @@ def _alerts_for_item(
                     item_key=item.item_key,
                     kind="release",
                     severity="plan",
-                    title=f"Доступна новая ветка {item.name} {latest_version}",
+                    title=f"Доступна новая ветка {item.name} {latest_cycle}",
                     url=page_url,
                     reason=(
                         f"установлена {item.version} (цикл {cycle_name}), "
-                        f"актуальный цикл {latest_cycle}"
+                        f"актуальный цикл {latest_cycle} ({latest_version})"
                     ),
                     installed_version=item.version,
                     candidate_version=latest_version or latest_cycle,
