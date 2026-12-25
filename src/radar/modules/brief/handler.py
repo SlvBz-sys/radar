@@ -62,9 +62,38 @@ async def handle_brief_daily(
         stack_actions = tuple(stack_repo.load_actions("act", limit=config.stack_actions_limit))
         stack_plan = tuple(stack_repo.load_actions("plan", limit=config.stack_plan_limit))
         stack_patches = tuple(stack_repo.load_patches(limit=config.stack_patches_limit))
-    stories, stack_actions, stack_plan, stack_patches, translation = await translate_brief_inputs(
+    feedback_repo = FeedbackWeightsRepo(ctx.db)
+    topic_weights = feedback_repo.topic_weights()
+    source_weights = feedback_repo.source_weights()
+    # Select first and translate only the stories that actually made it into the brief.
+    # Translating every recent story is wasteful and can exceed the job timeout.
+    content = build_brief_content(
+        stories,
+        now=now,
+        config=config,
+        stack_actions=stack_actions,
+        stack_plan=stack_plan,
+        stack_patches=stack_patches,
+        stack_inventory_present=stack_inventory_present,
+        topic_weights=topic_weights,
+        source_weights=source_weights,
+    )
+    selected_ids = {
+        item.story_id for item in (*content.ai, *content.contour_items, *content.weak_signal)
+    }
+    if not stack_inventory_present:
+        patch_topics = set(config.patch_topics)
+        selected_ids.update(story.story_id for story in stories if story.topic_id in patch_topics)
+    selected_stories = [story for story in stories if story.story_id in selected_ids]
+    (
+        selected_stories,
+        stack_actions,
+        stack_plan,
+        stack_patches,
+        translation,
+    ) = await translate_brief_inputs(
         ctx.db,
-        stories=stories,
+        stories=selected_stories,
         stack_actions=stack_actions,
         stack_plan=stack_plan,
         stack_patches=stack_patches,
@@ -77,17 +106,16 @@ async def handle_brief_daily(
             translation.error,
             extra={"event": "brief_translation_error"},
         )
-    feedback_repo = FeedbackWeightsRepo(ctx.db)
     content = build_brief_content(
-        stories,
+        selected_stories,
         now=now,
         config=config,
         stack_actions=stack_actions,
         stack_plan=stack_plan,
         stack_patches=stack_patches,
         stack_inventory_present=stack_inventory_present,
-        topic_weights=feedback_repo.topic_weights(),
-        source_weights=feedback_repo.source_weights(),
+        topic_weights=topic_weights,
+        source_weights=source_weights,
     )
     local_date = now.astimezone(ZoneInfo(config.timezone)).date()
     if local_date.isoformat() != content.date_iso:
