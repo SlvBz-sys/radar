@@ -307,7 +307,7 @@ def test_brief_config_defaults_validation_and_module_contract() -> None:
     assert set(handlers) == {"brief.daily", "brief.weekly"}
     handler = handlers["brief.daily"]
     assert handler.concurrency_group == "default"
-    assert handler.timeout_seconds == 60
+    assert handler.timeout_seconds == 300
     with pytest.raises(ValidationError):
         handler.payload_model.model_validate({"date": "2026-12-21"})
     weekly_handler = handlers["brief.weekly"]
