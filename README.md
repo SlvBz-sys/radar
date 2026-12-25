@@ -1,11 +1,30 @@
 # Radar Core
 
+[![CI](https://github.com/SlvBz-sys/radar/actions/workflows/ci.yml/badge.svg)](https://github.com/SlvBz-sys/radar/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Локальный детерминированный фундамент персональной станции наблюдения **Radar**:
 сбор источников, хранение сырья, очередь задач, расписание и безопасная запись
 заметок в Obsidian. **Без ИИ**: ни LLM, ни эмбеддингов, ни платных API.
 
-Полная спецификация и план реализации — заметка `Core.md` в Obsidian
-(`10 Работа/Активные/Radar/Разработка/Core.md`).
+Core можно использовать отдельно, а модули (`processing`, `brief`, `stack`, `feedback`,
+`deep`, `samari`) и опциональный AI-слой подключаются через `config/modules.yaml`.
+Правила для разработчиков и контракты — в [AGENTS.md](AGENTS.md).
+
+## Как это работает
+
+```mermaid
+flowchart LR
+  SRC["Источники<br/>RSS, GitHub Releases"] --> COL["collect<br/>fetch, sync"]
+  COL --> DB[("SQLite<br/>raw_items, jobs, kv")]
+  Q["jobs + scheduler<br/>asyncio-очередь"] <--> DB
+  Q --> MOD["модули<br/>processing, stack, brief, deep, feedback, samari"]
+  MOD -.-> AI["AI-слой (опционально)<br/>OpenCode Go, SearXNG"]
+  MOD --> VAULT["Obsidian vault<br/>брифинги, deep, samari, _machine"]
+```
+
+Core не вызывает LLM: сбор, очередь, расписание и запись детерминированные. AI-слой
+включается только в модулях и работает, только если ключ задан в окружении.
 
 ## Статус
 
@@ -36,7 +55,7 @@ pip install -e '.[dev]'
 ./scripts/check.sh
 
 export RADAR_DATA_DIR="$PWD/.data"
-export RADAR_VAULT_ROOT="$HOME/Obsidian/Radar"   # папка Radar/ внутри vault
+export RADAR_VAULT_ROOT="$HOME/obsidian-vault/Radar"   # папка Radar/ внутри vault
 export RADAR_MIGRATIONS_DIR="$PWD/migrations"
 
 radar db upgrade
@@ -394,7 +413,8 @@ docker compose logs -f radar
 - `RADAR_MODULES_FILE` — путь к конфигу модулей (по умолчанию `config/modules.yaml`);
 - `RADAR_TIMEZONE` — таймзона cron и рендера (по умолчанию `Europe/Moscow`);
 - `RADAR_LOG_LEVEL` — `DEBUG/INFO/WARNING/ERROR`;
-- лимиты HTTP, тик планировщика, ретенция задач, бэкапы, `RADAR_CONCURRENCY__*` — см. `Core.md`.
+- лимиты HTTP, тик планировщика, ретенция задач, бэкапы, `RADAR_CONCURRENCY__*` — см.
+  `src/radar/core/config.py`.
 
 Секреты (например, `GITHUB_TOKEN`) в `Settings` не входят и читаются адаптерами из окружения.
 
@@ -432,5 +452,9 @@ tests/                  офлайн-тесты (pytest, pytest-asyncio)
 
 ## Правила
 
-См. `AGENTS.md`: core без ИИ, импорт только `modules → core`, локальный git без remote,
-зелёный `scripts/check.sh` перед коммитом.
+См. [AGENTS.md](AGENTS.md): core без ИИ, импорт только `modules → core`, секреты только
+в переменных окружения, зелёный `scripts/check.sh` перед коммитом.
+
+## Лицензия
+
+[MIT](LICENSE) © 2026 SlvBz
